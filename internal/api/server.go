@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"hardware-kms/internal"
+	"hardware-kms/internal/audit"
+	"hardware-kms/internal/crypto"
 )
 
 const (
@@ -28,9 +30,15 @@ type Server struct {
 	engine          internal.CryptoEngine
 	gate            internal.HardwareGate
 	audit           internal.AuditLogger
+	auditPath       string
 	nonces          *nonceCache
 	limiter         *rateLimiter
 	approvalTimeout time.Duration
+}
+
+// SetAuditPath configures the NDJSON file path for the /v1/audit inspection endpoint.
+func (s *Server) SetAuditPath(path string) {
+	s.auditPath = path
 }
 
 // NewServer constructs an API handler server wired to CryptoEngine, HardwareGate, and AuditLogger.
@@ -49,6 +57,7 @@ func NewServer(engine internal.CryptoEngine, gate internal.HardwareGate, auditLo
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", s.handleHealth)
+	mux.HandleFunc("GET /v1/audit", s.handleAudit)
 	mux.HandleFunc("POST /v1/unseal", s.handleUnseal)
 	mux.HandleFunc("POST /v1/seal", s.handleSeal)
 	mux.HandleFunc("POST /v1/keys/dek", s.handleGenerateDEK)
@@ -90,8 +99,44 @@ func NewMTLSServer(addr, certFile, keyFile, caFile string, handler http.Handler)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	state := s.engine.State()
+	var lastHash string
+	if s.audit != nil {
+		lastHash = s.audit.LastHash()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"state": s.engine.State(),
+		"state":           state,
+		"key_in_ram":      state == internal.StateReady,
+		"mem":             crypto.ReadMemTelemetry(),
+		"last_audit_hash": lastHash,
+	})
+}
+
+func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
+	if s.auditPath == "" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"records":        []any{},
+			"chain_valid":    true,
+			"verified_count": 0,
+		})
+		return
+	}
+	records, err := audit.TailRecords(s.auditPath, 15)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	pub, _ := s.engine.PublicKey(r.Context())
+	count, verifyErr := audit.VerifyFile(s.auditPath, pub)
+	errMsg := ""
+	if verifyErr != nil {
+		errMsg = verifyErr.Error()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"records":        records,
+		"chain_valid":    verifyErr == nil,
+		"chain_error":    errMsg,
+		"verified_count": count,
 	})
 }
 

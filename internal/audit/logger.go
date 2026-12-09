@@ -243,3 +243,36 @@ func VerifyFile(path string, pubKey ed25519.PublicKey) (int, error) {
 	}
 	return count, nil
 }
+
+// TailRecords returns up to the last limit records from the NDJSON audit file.
+func TailRecords(path string, limit int) ([]internal.AuditRecord, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+
+	var all []internal.AuditRecord
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var rec internal.AuditRecord
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			continue
+		}
+		all = append(all, rec)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	if limit > 0 && len(all) > limit {
+		all = all[len(all)-limit:]
+	}
+	return all, nil
+}

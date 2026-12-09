@@ -30,6 +30,10 @@ func runWebUI(kmsClient *http.Client, kmsBase, listenAddr string) {
 		proxyGet(w, kmsClient, kmsBase+"/v1/health")
 	})
 
+	mux.HandleFunc("GET /api/audit", func(w http.ResponseWriter, _ *http.Request) {
+		proxyGet(w, kmsClient, kmsBase+"/v1/audit")
+	})
+
 	mux.HandleFunc("POST /api/unseal", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Shares []string `json:"shares"`

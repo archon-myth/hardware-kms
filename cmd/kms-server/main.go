@@ -98,8 +98,9 @@ func main() {
 	})
 
 	// Layer 1: mTLS Gateway
-	apiHandler := api.NewServer(engine, gate, auditLogger).Handler()
-	mtlsSrv, err := api.NewMTLSServer(*listenAddr, *certFile, *keyFile, *caFile, apiHandler)
+	apiSrv := api.NewServer(engine, gate, auditLogger)
+	apiSrv.SetAuditPath(*auditPath)
+	mtlsSrv, err := api.NewMTLSServer(*listenAddr, *certFile, *keyFile, *caFile, apiSrv.Handler())
 	if err != nil {
 		log.Fatalf("init mTLS server (run scripts/gen_certs.sh first): %v", err)
 	}

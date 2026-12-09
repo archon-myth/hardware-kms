@@ -26,18 +26,18 @@
       font-size: 13px;
       line-height: 1.5;
     }
-    .container { max-width: 1180px; margin: 0 auto; }
+    .container { max-width: 1220px; margin: 0 auto; }
     .header {
-      position: sticky; top: 10px; z-index: 10;
+      position: sticky; top: 8px; z-index: 10;
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
       border: 1px solid var(--border); background: rgba(13, 20, 15, 0.96); backdrop-filter: blur(6px);
-      padding: 12px 16px; border-radius: 6px; margin-bottom: 14px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+      padding: 12px 16px; border-radius: 6px; margin-bottom: 12px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
     }
     .title { font-size: 15px; font-weight: bold; color: var(--green); }
     .subtitle { color: var(--muted); font-size: 11px; margin-top: 2px; }
     .badge {
-      padding: 5px 12px; border-radius: 4px; font-weight: bold; font-size: 12px;
+      padding: 5px 11px; border-radius: 4px; font-weight: bold; font-size: 12px;
       border: 1px solid currentColor; display: inline-flex; align-items: center; gap: 6px;
     }
     .badge.SEALED { color: var(--red); background: rgba(255, 68, 85, 0.12); }
@@ -45,7 +45,22 @@
     .badge.WAIT { color: var(--amber); background: rgba(255, 176, 0, 0.15); animation: pulse 1s infinite; }
     @keyframes pulse { 50% { opacity: 0.4; } }
 
+    .telemetry {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;
+      margin-bottom: 14px;
+    }
+    .metric {
+      border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 10px 12px;
+    }
+    .metric-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .metric-val { font-size: 14px; font-weight: bold; margin-top: 3px; word-break: break-all; }
+    .metric-sub { font-size: 11px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+    .ok-txt { color: var(--green); }
+    .err-txt { color: var(--red); }
+    .warn-txt { color: var(--amber); }
+
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; }
     .card {
       border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 14px;
       display: flex; flex-direction: column; gap: 10px;
@@ -83,32 +98,57 @@
     .result-box.ok { color: var(--green); border-color: var(--green-dim); }
     .result-box.err { color: var(--red); border-color: var(--red); }
     .terminal {
-      border: 1px solid var(--border); background: #040705; border-radius: 6px; padding: 12px;
-      height: 210px; overflow-y: auto; overflow-x: hidden; font-size: 12px;
+      border: 1px solid var(--border); background: #040705; border-radius: 6px; padding: 10px;
+      height: 240px; overflow-y: auto; overflow-x: hidden; font-size: 11.5px;
     }
     .log-line { margin-bottom: 5px; white-space: pre-wrap; word-break: break-all; }
     .log-time { color: var(--muted); }
-    .log-ok { color: var(--green); }
-    .log-err { color: var(--red); }
-    .log-warn { color: var(--amber); }
+    .audit-row {
+      border-bottom: 1px dashed #16291b; padding: 6px 0; font-size: 11.5px; word-break: break-all;
+    }
+    .audit-row:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
       <div>
-        <div class="title">&gt;_ HARDWARE-PRESENCE KMS // APP SERVER CONSOLE</div>
-        <div class="subtitle">mTLS Zero-Trust Client &bull; Envelope Encryption &bull; Physical Presence Gate</div>
+        <div class="title">&gt;_ HARDWARE-PRESENCE KMS // SECURITY CONSOLE</div>
+        <div class="subtitle">mTLS Zero-Trust &bull; Volatile RAM (unix.Mlock) &bull; Physical Presence &bull; Hash-Chained Ledger</div>
       </div>
       <div class="row" style="align-items:center">
         <span id="waitBanner" class="badge WAIT" style="display:none">รอกดปุ่ม APPROVE / DENY บนบอร์ด PI (15s)...</span>
         <span id="stateBadge" class="badge SEALED">STATE: CHECKING...</span>
-        <button onclick="checkHealth()">REFRESH</button>
+        <button onclick="refreshAll()">REFRESH</button>
+      </div>
+    </div>
+
+    <!-- Live OS / RAM / Audit Telemetry -->
+    <div class="telemetry">
+      <div class="metric">
+        <div class="metric-label">Key Storage Status (RAM)</div>
+        <div id="ramKeyStatus" class="metric-val err-txt">NOT IN RAM (SEALED)</div>
+        <div id="ramLockSub" class="metric-sub">VmLck: 0 kB | VmRSS: 0 kB</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">OS Swap (SD Card Protection)</div>
+        <div id="swapStatus" class="metric-val ok-txt">0 kB (SAFE)</div>
+        <div class="metric-sub">swapoff -a active on Pi</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Audit Chain Integrity</div>
+        <div id="chainStatus" class="metric-val ok-txt">CHECKING...</div>
+        <div id="chainSub" class="metric-sub">0 verified records</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Latest Audit Hash (H_n)</div>
+        <div id="latestHash" class="metric-val" style="font-size:11px; color:var(--green)">-</div>
+        <div class="metric-sub">SHA256(H_{n-1} | ts | client | action | status)</div>
       </div>
     </div>
 
     <div class="grid">
-      <!-- Panel 1: Unseal / Seal -->
+      <!-- Panel 1 -->
       <div class="card">
         <h2><span>1. ปลดล็อกเครื่อง (2-of-3 Unseal)</span><span class="step-tag">STEP 1</span></h2>
         <p class="hint">วาง Key Share 2 จาก 3 ชิ้นที่ได้จาก <code>--init-keys</code> เพื่อปลุก Master Key ขึ้น RAM</p>
@@ -127,10 +167,10 @@
         <div class="result-box" id="unsealResult">ผลลัพธ์ Unseal / Public Key จะแสดงที่นี่...</div>
       </div>
 
-      <!-- Panel 2: Envelope Encryption -->
+      <!-- Panel 2 -->
       <div class="card">
         <h2><span>2. เข้ารหัส &amp; ถอดรหัสข้อความ</span><span class="step-tag">STEP 2</span></h2>
-        <p class="hint">เข้ารหัสทำงานอัตโนมัติ (Routine) &bull; ถอดรหัสต้องกดปุ่มยืนยัน (Critical)</p>
+        <p class="hint">เข้ารหัสอัตโนมัติ (Routine) &bull; ถอดรหัสต้องกดปุ่มยืนยัน (Critical)</p>
         <div>
           <label>ข้อความที่ต้องการเข้ารหัส</label>
           <input id="plainMsg" placeholder="เช่น โอนเงิน 50,000 บาท บัญชี 123-456" />
@@ -140,17 +180,17 @@
           <button class="warn" onclick="doDecryptMsg()">ถอดรหัส (ต้องกดปุ่ม PI)</button>
         </div>
         <div>
-          <label>Encrypted DEK (กุญแจที่ห่อด้วย Master Key)</label>
+          <label>Encrypted DEK</label>
           <input id="encDEK" placeholder="อัปเดตอัตโนมัติหลังกดเข้ารหัส..." />
         </div>
         <div>
-          <label>Ciphertext (ข้อความที่ถูกเข้ารหัสแล้ว)</label>
+          <label>Ciphertext</label>
           <input id="cipherText" placeholder="อัปเดตอัตโนมัติหลังกดเข้ารหัส..." />
         </div>
         <div class="result-box" id="decryptResult">ข้อความที่ถอดรหัสแล้วจะแสดงที่นี่...</div>
       </div>
 
-      <!-- Panel 3: Sign, Blind Index & Replay -->
+      <!-- Panel 3 -->
       <div class="card">
         <h2><span>3. เซ็นรับรอง / Hash / ทดสอบโจมตี</span><span class="step-tag">STEP 3</span></h2>
         <div>
@@ -176,17 +216,29 @@
       </div>
     </div>
 
-    <div class="card">
-      <div class="row" style="justify-content:space-between; align-items:center">
-        <h2 style="border:none; margin:0; padding:0">TERMINAL CONSOLE LOG (REAL-TIME)</h2>
-        <button onclick="document.getElementById('termLog').innerHTML=''">CLEAR LOG</button>
+    <div class="grid-2">
+      <!-- Live Audit Ledger -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between; align-items:center">
+          <h2 style="border:none; margin:0; padding:0">HASH-CHAINED AUDIT LEDGER (logs/audit.ndjson)</h2>
+          <button onclick="fetchAudit()">SYNC</button>
+        </div>
+        <div id="auditBox" class="terminal"></div>
       </div>
-      <div id="termLog" class="terminal"></div>
+
+      <!-- Live Terminal Console -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between; align-items:center">
+          <h2 style="border:none; margin:0; padding:0">TERMINAL CONSOLE LOG (API)</h2>
+          <button onclick="document.getElementById('termLog').innerHTML=''">CLEAR</button>
+        </div>
+        <div id="termLog" class="terminal"></div>
+      </div>
     </div>
   </div>
 
   <script>
-    function logLine(msg, cls = 'log-ok') {
+    function logLine(msg, cls = 'ok-txt') {
       const box = document.getElementById('termLog');
       const ts = new Date().toLocaleTimeString();
       const div = document.createElement('div');
@@ -203,10 +255,36 @@
       el.className = 'result-box ' + (ok === true ? 'ok' : ok === false ? 'err' : '');
     }
 
-    function setBadge(state) {
-      const b = document.getElementById('stateBadge');
-      b.textContent = 'STATE: ' + state;
-      b.className = 'badge ' + (state === 'READY' ? 'READY' : 'SEALED');
+    function updateTelemetry(data) {
+      if (data.state) {
+        const b = document.getElementById('stateBadge');
+        b.textContent = 'STATE: ' + data.state;
+        b.className = 'badge ' + (data.state === 'READY' ? 'READY' : 'SEALED');
+
+        const ramEl = document.getElementById('ramKeyStatus');
+        if (data.key_in_ram) {
+          ramEl.textContent = 'IN RAM (LOCKED via mlock)';
+          ramEl.className = 'metric-val ok-txt';
+        } else {
+          ramEl.textContent = 'ZEROIZED / NOT IN RAM';
+          ramEl.className = 'metric-val err-txt';
+        }
+      }
+      if (data.mem) {
+        document.getElementById('ramLockSub').textContent =
+          `VmLck: ${data.mem.vm_lck_kb} kB | VmRSS: ${data.mem.vm_rss_kb} kB`;
+        const swapEl = document.getElementById('swapStatus');
+        if (data.mem.swap_total_kb === 0) {
+          swapEl.textContent = '0 kB (DISABLED / SAFE)';
+          swapEl.className = 'metric-val ok-txt';
+        } else {
+          swapEl.textContent = `${data.mem.swap_used_kb} / ${data.mem.swap_total_kb} kB`;
+          swapEl.className = 'metric-val warn-txt';
+        }
+      }
+      if (data.last_audit_hash) {
+        document.getElementById('latestHash').textContent = data.last_audit_hash;
+      }
     }
 
     function setWaiting(on) {
@@ -222,12 +300,11 @@
           body: body ? JSON.stringify(body) : undefined
         });
         const data = await res.json();
-        const cls = res.ok ? 'log-ok' : 'log-err';
-        logLine(`${path} -> HTTP ${res.status}: ${JSON.stringify(data)}`, cls);
-        if (data.state) setBadge(data.state);
+        logLine(`${path} -> HTTP ${res.status}: ${JSON.stringify(data)}`, res.ok ? 'ok-txt' : 'err-txt');
+        updateTelemetry(data);
         return { ok: res.ok, status: res.status, data };
       } catch (e) {
-        logLine(`${path} -> ERROR: ${e}`, 'log-err');
+        logLine(`${path} -> ERROR: ${e}`, 'err-txt');
         return { ok: false, status: 0, data: { error: String(e) } };
       } finally {
         if (isCritical) setWaiting(false);
@@ -235,6 +312,49 @@
     }
 
     async function checkHealth() { await apiCall('/api/health'); }
+
+    async function fetchAudit() {
+      try {
+        const res = await fetch('/api/audit');
+        const data = await res.json();
+        const cs = document.getElementById('chainStatus');
+        const sub = document.getElementById('chainSub');
+        if (data.chain_valid) {
+          cs.textContent = 'INTACT (VERIFIED)';
+          cs.className = 'metric-val ok-txt';
+          sub.textContent = `${data.verified_count || 0} records verified`;
+        } else {
+          cs.textContent = 'TAMPERED!';
+          cs.className = 'metric-val err-txt';
+          sub.textContent = data.chain_error || 'hash mismatch';
+        }
+
+        const box = document.getElementById('auditBox');
+        box.innerHTML = '';
+        const recs = data.records || [];
+        recs.slice().reverse().forEach(r => {
+          const div = document.createElement('div');
+          div.className = 'audit-row';
+          const shortPrev = (r.prev_hash || '').slice(0, 12);
+          const shortHash = (r.hash || '').slice(0, 16);
+          div.innerHTML =
+            `<span class="ok-txt">#${r.seq} [${r.action}]</span> ` +
+            `<span class="warn-txt">${r.status}</span> ` +
+            `<span class="log-time">(${r.client_id})</span><br/>` +
+            `<span class="log-time">H_prev: ${shortPrev}... -> H_n: </span>` +
+            `<span class="ok-txt">${shortHash}...</span>` +
+            (r.signature ? ` <span class="step-tag">SIGNED</span>` : '');
+          box.appendChild(div);
+        });
+      } catch (e) {
+        // ignore transient errors
+      }
+    }
+
+    async function refreshAll() {
+      await checkHealth();
+      await fetchAudit();
+    }
 
     async function doUnseal() {
       const s1 = document.getElementById('share1').value.trim();
@@ -245,6 +365,7 @@
       } else {
         setBox('unsealResult', 'ERROR: ' + (r.data.error || 'unseal failed'), false);
       }
+      await refreshAll();
     }
 
     async function doSeal() {
@@ -252,6 +373,7 @@
       if (r.ok) {
         setBox('unsealResult', 'SEALED (Zeroized Master Key in RAM)', false);
       }
+      await refreshAll();
     }
 
     async function doEncryptMsg() {
@@ -264,10 +386,11 @@
       } else {
         setBox('decryptResult', 'ERROR: ' + (r.data.error || 'failed'), false);
       }
+      await refreshAll();
     }
 
     async function doDecryptMsg() {
-      logLine('กำลังรอกดปุ่ม Approve บน Raspberry Pi (หรือพิมพ์ "a" ใน Terminal 1)...', 'log-warn');
+      logLine('กำลังรอกดปุ่ม Approve บน Raspberry Pi (หรือพิมพ์ "a" ใน Terminal 1)...', 'warn-txt');
       const r = await apiCall('/api/decrypt-msg', {
         encrypted_dek: document.getElementById('encDEK').value.trim(),
         ciphertext: document.getElementById('cipherText').value.trim()
@@ -277,16 +400,18 @@
       } else {
         setBox('decryptResult', 'DENIED / ERROR: ' + (r.data.error || 'failed'), false);
       }
+      await refreshAll();
     }
 
     async function doSign() {
-      logLine('กำลังส่งคำขอ Sign... รอกดปุ่ม Approve/Deny บน Pi...', 'log-warn');
+      logLine('กำลังส่งคำขอ Sign... รอกดปุ่ม Approve/Deny บน Pi...', 'warn-txt');
       const r = await apiCall('/api/sign', { payload: document.getElementById('signPayload').value }, true);
       if (r.ok) {
         setBox('signResult', 'Signature: ' + r.data.signature, true);
       } else {
         setBox('signResult', 'DENIED / ERROR: ' + (r.data.error || 'failed'), false);
       }
+      await refreshAll();
     }
 
     async function doBlindIndex() {
@@ -296,6 +421,7 @@
       } else {
         setBox('blindResult', 'ERROR: ' + (r.data.error || 'failed'), false);
       }
+      await refreshAll();
     }
 
     async function doReplay() {
@@ -305,9 +431,11 @@
       } else {
         setBox('replayResult', 'ERROR: ' + (r.data.error || 'failed'), false);
       }
+      await refreshAll();
     }
 
-    checkHealth();
+    refreshAll();
+    setInterval(refreshAll, 5000);
   </script>
 </body>
 </html>
