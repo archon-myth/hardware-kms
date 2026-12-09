@@ -40,16 +40,18 @@ sudo swapoff -a
 sudo systemctl disable dphys-swapfile
 free -h   # ต้องเห็น Swap: 0B
 
-# 2. ติดตั้งเครื่องมือพื้นฐานและ Go (ARM64)
+# 2. ติดตั้งเครื่องมือพื้นฐานและ Go 1.27.1 (ARM64 ให้ตรงกับ go.mod)
 sudo apt update && sudo apt install -y git jq openssl
-wget https://go.dev/dl/go1.23.6.linux-arm64.tar.gz
-sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.23.6.linux-arm64.tar.gz
+wget https://go.dev/dl/go1.27.1.linux-arm64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.27.1.linux-arm64.tar.gz
 echo 'export PATH=$PATH:/usr/local/go/bin:$HOME/go/bin' >> ~/.bashrc
 source ~/.bashrc
+go version
 
 # 3. Clone โปรเจกต์ และสร้าง Binary
+# (ใช้ https:// หาก Repo เป็น Public หรือตั้งค่า SSH Key บน Pi ก่อนหากใช้ git@github.com)
 cd ~
-git clone git@github.com:archon-myth/hardware-kms.git
+git clone https://github.com/archon-myth/hardware-kms.git
 cd ~/hardware-kms
 go test -v ./...
 go build -o kms-server ./cmd/kms-server
