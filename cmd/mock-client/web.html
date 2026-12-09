@@ -374,7 +374,7 @@
       } else {
         setBox('unsealResult', 'ERROR: ' + (r.data.error || 'unseal failed'), false);
       }
-      await refreshAll();
+      await refreshAll(true);
     }
 
     async function doSeal() {
@@ -382,7 +382,7 @@
       if (r.ok) {
         setBox('unsealResult', 'SEALED (Zeroized Master Key in RAM)', false);
       }
-      await refreshAll();
+      await refreshAll(true);
     }
 
     async function doEncryptMsg() {
@@ -395,7 +395,7 @@
       } else {
         setBox('decryptResult', 'ERROR: ' + (r.data.error || 'failed'), false);
       }
-      await refreshAll();
+      await refreshAll(true);
     }
 
     async function doDecryptMsg() {
@@ -409,7 +409,7 @@
       } else {
         setBox('decryptResult', 'DENIED / ERROR: ' + (r.data.error || 'failed'), false);
       }
-      await refreshAll();
+      await refreshAll(true);
     }
 
     async function doSign() {
@@ -420,7 +420,7 @@
       } else {
         setBox('signResult', 'DENIED / ERROR: ' + (r.data.error || 'failed'), false);
       }
-      await refreshAll();
+      await refreshAll(true);
     }
 
     async function doBlindIndex() {
@@ -430,7 +430,7 @@
       } else {
         setBox('blindResult', 'ERROR: ' + (r.data.error || 'failed'), false);
       }
-      await refreshAll();
+      await refreshAll(true);
     }
 
     async function doReplay() {
