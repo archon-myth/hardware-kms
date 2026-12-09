@@ -311,7 +311,7 @@
         });
         const data = await res.json();
         if (!silent) {
-          logLine(`${path} -> HTTP ${res.status}: ${JSON.stringify(data)}`, res.ok ? 'ok-txt' : 'err-txt');
+          logLine(formatLog(path, res.status, data), res.ok ? 'ok-txt' : 'err-txt');
         }
         updateTelemetry(data);
         return { ok: res.ok, status: res.status, data };
@@ -322,6 +322,40 @@
         return { ok: false, status: 0, data: { error: String(e) } };
       } finally {
         if (isCritical) setWaiting(false);
+      }
+    }
+
+    function formatLog(path, status, d) {
+      const short = (s) => (s && s.length > 18) ? s.slice(0, 16) + '...' : (s || '');
+      if (d.error) return `${path} -> HTTP ${status} ERROR: ${d.error}`;
+      switch (path) {
+        case '/api/health':
+          return `HEALTH -> ${d.state} | RAM: ${d.key_in_ram ? 'LOCKED' : 'ZEROIZED'} (VmLck=${d.mem?.vm_lck_kb ?? 0}kB, Swap=${d.mem?.swap_total_kb ?? 0}kB)`;
+        case '/api/unseal':
+          return `UNSEAL -> ${d.state} | PubKey: ${short(d.public_key)}`;
+        case '/api/seal':
+          return `SEAL & ZEROIZE -> ${d.state} (Master Key wiped)`;
+        case '/api/encrypt-msg':
+          return `ENCRYPT -> DEK: ${short(d.encrypted_dek)} | Cipher: ${short(d.ciphertext)}`;
+        case '/api/decrypt-msg':
+          return `DECRYPT -> Plaintext: "${d.plaintext}"`;
+        case '/api/sign':
+          return `SIGN -> Sig: ${short(d.signature)}`;
+        case '/api/verify-sign':
+          return `VERIFY -> ${d.valid ? 'VALID SIGNATURE' : 'INVALID SIGNATURE'}`;
+        case '/api/db-save':
+          return `DB SAVE #${d.row?.id} -> BlindIndex: ${short(d.row?.blind_index)} | Cipher: ${short(d.row?.ciphertext)}`;
+        case '/api/db-search':
+          return `DB SEARCH -> ${d.found ? 'FOUND #' + d.matches[0].id : 'NOT FOUND'} (Index: ${short(d.search_index)})`;
+        case '/api/replay':
+          return `REPLAY -> Req1: HTTP ${d.request_1_status} | Req2: HTTP ${d.request_2_status} (Blocked)`;
+        case '/api/test-no-cert':
+          return `NO CERT -> ${d.blocked ? 'BLOCKED at TLS Handshake' : 'ALLOWED'}`;
+        case '/api/test-bad-unseal':
+          const last = d.attempts?.[d.attempts.length - 1];
+          return `BAD UNSEAL (3x) -> Attempt 3: HTTP ${last?.status} ${last?.body}`;
+        default:
+          return `${path} -> HTTP ${status}`;
       }
     }
 
