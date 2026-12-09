@@ -73,16 +73,6 @@ func (m *MockHardwareGate) RequestApproval(ctx context.Context, req internal.App
 		defer cancel()
 	}
 
-	// Drain any stale buffered inputs before prompting for this request.
-	for {
-		select {
-		case <-m.lines:
-		default:
-			goto prompted
-		}
-	}
-
-prompted:
 	fmt.Fprintf(m.out, "\n[GPIO MOCK] LED YELLOW: BLINKING | BUZZER: BEEP!\n")
 	fmt.Fprintf(m.out, "[GPIO MOCK] Critical Request: Action=%s | Client=%s | Context=%q\n", req.Action, req.ClientID, req.Context)
 	fmt.Fprintf(m.out, "[GPIO MOCK] Press [a] Approve | [d] Deny | [p] Panic Zeroize (Timeout: %s): ", timeout)
