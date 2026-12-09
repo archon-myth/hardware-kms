@@ -27,6 +27,7 @@ func main() {
 	certFile := flag.String("cert", "certs/client.crt", "Path to Client cert")
 	keyFile := flag.String("key", "certs/client.key", "Path to Client key")
 	action := flag.String("action", "", "Optional non-interactive action: health | unseal | seal | dek | decrypt | sign | blind-index | replay (leave empty for Terminal UI)")
+	webAddr := flag.String("web", "", "Start Terminal-themed Web UI on this address (e.g. :8080)")
 	sharesFlag := flag.String("shares", "", "Comma-separated base64 shares for unseal (e.g. s1,s2)")
 	encDEK := flag.String("encrypted-dek", "", "Base64 encrypted_dek for decrypt")
 	payload := flag.String("payload", "tx_id=99182&amount=50000", "Plaintext payload for sign")
@@ -39,6 +40,11 @@ func main() {
 		log.Fatalf("init mTLS client: %v", err)
 	}
 	base := strings.TrimRight(*addr, "/")
+
+	if *webAddr != "" {
+		runWebUI(client, base, *webAddr)
+		return
+	}
 
 	if *action == "" {
 		runInteractiveUI(client, base)

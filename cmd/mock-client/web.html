@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hardware-Presence KMS // App Server Console</title>
+  <style>
+    :root {
+      --bg: #070b08;
+      --panel: #0d140f;
+      --border: #1e3a24;
+      --green: #00ff88;
+      --green-dim: #00aa55;
+      --amber: #ffb000;
+      --red: #ff4455;
+      --text: #d6f5df;
+      --muted: #6c8f76;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: radial-gradient(circle at top, #0f1c13 0%, var(--bg) 65%);
+      color: var(--text);
+      font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    .header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      border: 1px solid var(--border); background: var(--panel); padding: 14px 18px;
+      border-radius: 6px; margin-bottom: 16px;
+      box-shadow: 0 0 20px rgba(0, 255, 136, 0.06);
+    }
+    .title { font-size: 16px; font-weight: bold; color: var(--green); letter-spacing: 0.5px; }
+    .subtitle { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .badge {
+      padding: 5px 12px; border-radius: 4px; font-weight: bold; font-size: 12px;
+      border: 1px solid currentColor; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .badge.SEALED { color: var(--red); background: rgba(255, 68, 85, 0.1); }
+    .badge.READY { color: var(--green); background: rgba(0, 255, 136, 0.1); }
+    .badge.WAIT { color: var(--amber); background: rgba(255, 176, 0, 0.12); animation: pulse 1s infinite; }
+    @keyframes pulse { 50% { opacity: 0.45; } }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .card {
+      border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .card h2 {
+      margin: 0; font-size: 13px; color: var(--green); border-bottom: 1px dashed var(--border);
+      padding-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+    input, textarea {
+      width: 100%; background: #060a07; color: var(--text); border: 1px solid var(--border);
+      border-radius: 4px; padding: 8px 10px; font-family: inherit; font-size: 12px; outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--green); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: rgba(0, 255, 136, 0.1); color: var(--green); border: 1px solid var(--green-dim);
+      border-radius: 4px; padding: 8px 12px; font-family: inherit; font-size: 12px; font-weight: bold;
+      cursor: pointer; transition: 0.15s;
+    }
+    button:hover { background: var(--green); color: #051008; }
+    button.warn { color: var(--amber); border-color: var(--amber); background: rgba(255, 176, 0, 0.08); }
+    button.warn:hover { background: var(--amber); color: #0a0800; }
+    button.danger { color: var(--red); border-color: var(--red); background: rgba(255, 68, 85, 0.08); }
+    button.danger:hover { background: var(--red); color: #fff; }
+    .result-box {
+      background: #050806; border: 1px solid var(--border); border-radius: 4px;
+      padding: 8px 10px; font-size: 12px; word-break: break-all; min-height: 36px;
+    }
+    .terminal {
+      border: 1px solid var(--border); background: #040705; border-radius: 6px; padding: 12px;
+      height: 240px; overflow-y: auto; font-size: 12px;
+    }
+    .log-line { margin-bottom: 4px; }
+    .log-time { color: var(--muted); }
+    .log-ok { color: var(--green); }
+    .log-err { color: var(--red); }
+    .log-warn { color: var(--amber); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <div class="title">&gt;_ HARDWARE-PRESENCE KMS // APP SERVER CONSOLE</div>
+        <div class="subtitle">mTLS Zero-Trust Client &bull; Envelope Encryption &bull; Physical Presence Gate</div>
+      </div>
+      <div class="row" style="align-items:center">
+        <span id="waitBanner" class="badge WAIT" style="display:none">WAITING FOR PHYSICAL BUTTON ON PI (15s)...</span>
+        <span id="stateBadge" class="badge SEALED">STATE: UNKNOWN</span>
+        <button onclick="checkHealth()">REFRESH</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Panel 1: Unseal / Seal -->
+      <div class="card">
+        <h2>1. Lifecycle &amp; 2-of-3 Unseal</h2>
+        <div>
+          <label>Share 1 (Base64)</label>
+          <input id="share1" placeholder="AZg2yM..." />
+        </div>
+        <div>
+          <label>Share 2 (Base64)</label>
+          <input id="share2" placeholder="Au1zY6..." />
+        </div>
+        <div class="row">
+          <button onclick="doUnseal()">UNSEAL (2-of-3)</button>
+          <button class="danger" onclick="doSeal()">SEAL &amp; ZEROIZE RAM</button>
+        </div>
+      </div>
+
+      <!-- Panel 2: Envelope Encryption -->
+      <div class="card">
+        <h2>2. Envelope Encryption (AES-256-GCM)</h2>
+        <div>
+          <label>Plaintext Message (ข้อความที่ต้องการเข้ารหัส)</label>
+          <input id="plainMsg" placeholder="เช่น โอนเงิน 50,000 บาท บัญชี 123-456" />
+        </div>
+        <div class="row">
+          <button onclick="doEncryptMsg()">ENCRYPT MESSAGE (Routine)</button>
+          <button class="warn" onclick="doDecryptMsg()">DECRYPT MESSAGE (Critical / Button)</button>
+        </div>
+        <div>
+          <label>Encrypted DEK + Ciphertext (อัปเดตอัตโนมัติ)</label>
+          <input id="encDEK" placeholder="Encrypted DEK (Base64)" style="margin-bottom:6px" />
+          <input id="cipherText" placeholder="Ciphertext (Base64)" />
+        </div>
+        <div class="result-box" id="decryptResult">Decrypted output will appear here...</div>
+      </div>
+
+      <!-- Panel 3: Sign, Blind Index & Replay -->
+      <div class="card">
+        <h2>3. Signing, Blind Index &amp; Security Test</h2>
+        <div>
+          <label>Payload for Ed25519 Sign (Critical / Button)</label>
+          <div class="row">
+            <input id="signPayload" value="tx=99182&amp;amount=50000" style="flex:1" />
+            <button class="warn" onclick="doSign()">SIGN</button>
+          </div>
+        </div>
+        <div>
+          <label>Value for HMAC-SHA256 Blind Index (Routine)</label>
+          <div class="row">
+            <input id="blindVal" value="1100200300401" style="flex:1" />
+            <button onclick="doBlindIndex()">HASH INDEX</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:4px">
+          <button class="danger" onclick="doReplay()">RUN REPLAY ATTACK TEST</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between; align-items:center">
+        <h2 style="border:none; margin:0; padding:0">Terminal Output Log</h2>
+        <button onclick="document.getElementById('termLog').innerHTML=''">CLEAR</button>
+      </div>
+      <div id="termLog" class="terminal"></div>
+    </div>
+  </div>
+
+  <script>
+    function logLine(msg, cls = 'log-ok') {
+      const box = document.getElementById('termLog');
+      const ts = new Date().toLocaleTimeString();
+      const div = document.createElement('div');
+      div.className = 'log-line';
+      div.innerHTML = `<span class="log-time">[${ts}]</span> <span class="${cls}"></span>`;
+      div.querySelector('.' + cls).textContent = msg;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function setBadge(state) {
+      const b = document.getElementById('stateBadge');
+      b.textContent = 'STATE: ' + state;
+      b.className = 'badge ' + (state === 'READY' ? 'READY' : 'SEALED');
+    }
+
+    function setWaiting(on) {
+      document.getElementById('waitBanner').style.display = on ? 'inline-flex' : 'none';
+    }
+
+    async function apiCall(path, body, isCritical = false) {
+      if (isCritical) setWaiting(true);
+      try {
+        const res = await fetch(path, {
+          method: body ? 'POST' : 'GET',
+          headers: body ? {'Content-Type': 'application/json'} : {},
+          body: body ? JSON.stringify(body) : undefined
+        });
+        const data = await res.json();
+        const cls = res.ok ? 'log-ok' : 'log-err';
+        logLine(`${path} -> HTTP ${res.status}: ${JSON.stringify(data)}`, cls);
+        if (data.state) setBadge(data.state);
+        return { ok: res.ok, status: res.status, data };
+      } catch (e) {
+        logLine(`${path} -> ERROR: ${e}`, 'log-err');
+        return { ok: false, data: { error: String(e) } };
+      } finally {
+        if (isCritical) setWaiting(false);
+      }
+    }
+
+    async function checkHealth() { await apiCall('/api/health'); }
+
+    async function doUnseal() {
+      const s1 = document.getElementById('share1').value.trim();
+      const s2 = document.getElementById('share2').value.trim();
+      await apiCall('/api/unseal', { shares: [s1, s2] });
+    }
+
+    async function doSeal() { await apiCall('/api/seal', {}); }
+
+    async function doEncryptMsg() {
+      const msg = document.getElementById('plainMsg').value;
+      const r = await apiCall('/api/encrypt-msg', { message: msg });
+      if (r.ok) {
+        document.getElementById('encDEK').value = r.data.encrypted_dek;
+        document.getElementById('cipherText').value = r.data.ciphertext;
+        document.getElementById('decryptResult').textContent = 'Encrypted! Press DECRYPT MESSAGE and approve on Pi.';
+      }
+    }
+
+    async function doDecryptMsg() {
+      logLine('Waiting for physical Approve button on Raspberry Pi (or "a" in mock terminal)...', 'log-warn');
+      const r = await apiCall('/api/decrypt-msg', {
+        encrypted_dek: document.getElementById('encDEK').value.trim(),
+        ciphertext: document.getElementById('cipherText').value.trim()
+      }, true);
+      const out = document.getElementById('decryptResult');
+      if (r.ok) {
+        out.style.color = 'var(--green)';
+        out.textContent = 'DECRYPTED PLAINTEXT: "' + r.data.plaintext + '"';
+      } else {
+        out.style.color = 'var(--red)';
+        out.textContent = 'DENIED / ERROR: ' + (r.data.error || 'failed');
+      }
+    }
+
+    async function doSign() {
+      logLine('Sending Sign request... waiting for physical approval on Pi...', 'log-warn');
+      await apiCall('/api/sign', { payload: document.getElementById('signPayload').value }, true);
+    }
+
+    async function doBlindIndex() {
+      await apiCall('/api/blind-index', { value: document.getElementById('blindVal').value });
+    }
+
+    async function doReplay() {
+      await apiCall('/api/replay', {});
+    }
+
+    checkHealth();
+  </script>
+</body>
+</html>
