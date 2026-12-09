@@ -142,3 +142,18 @@ sudo KMS_KEY_HASH="<วาง_KMS_KEY_HASH>" ./kms-server --mock-gpio=false
 ./audit-verifier --file logs/audit.ndjson
 # หากต้องการตรวจ Ed25519 signature ด้วย ให้ใส่ --pubkey "<public_key_base64>"
 ```
+
+---
+
+## 5. การแก้ปัญหาที่พบบ่อย (Troubleshooting จากหน้างานจริง)
+
+| อาการ / ข้อผิดพลาดที่เจอ | สาเหตุ | วิธีแก้ไข |
+| :--- | :--- | :--- |
+| `Unit dphys-swapfile.service does not exist` | Raspberry Pi OS รุ่นใหม่บางเวอร์ชันไม่ได้ใช้ `dphys-swapfile` | เช็กด้วย `free -h` และ `swapon --show` — ถ้าขึ้น `Swap: 0B` แปลว่าปิด Swap สำเร็จแล้ว |
+| `go test -v ./...` ค้างหรือช้ามากบน Pi 3 | Pi 3 มี RAM ~905MB และปิด Swap ทำให้คอมไพล์ 4 package พร้อมกันอืด | ใช้ `go test -p 1 -v ./...` (คอมไพล์ทีละ 1 package) และรอ ~30–60 วิในครั้งแรก |
+| `An Application Control policy has blocked this file` (บน Windows) | นโยบาย Smart App Control ของ Windows บล็อก `link.exe` และไฟล์ `.exe` ที่ไม่ได้เซ็นชื่อ | ให้รัน `go test`, `go build`, และ `./mock-client` ใน **Terminal ที่ SSH เข้า Raspberry Pi** แทน (หรือใช้ `curl` ใน Git Bash) |
+| `curl.exe` บน PowerShell ฟ้อง `schannel: Failed to import cert file ... 0x80092002` | `curl.exe` ของ Windows ใช้ Schannel ไม่รองรับไฟล์ `.crt` + `.key` แยกกัน | ใช้ `./mock-client` บน Pi/Linux หรือใช้ `curl` ใน **Git Bash** (OpenSSL) |
+| `dial tcp: lookup kms.local: no such host` | รัน `./mock-client` บนตัว Pi เองแล้วเครื่องหาชื่อ mDNS `kms.local` ไม่เจอ | เปลี่ยนเป็น `--addr https://localhost:8443` (หรือเพิ่ม IP จริงของ Pi ใน `scripts/gen_certs.sh` แล้วสร้าง cert ใหม่) |
+| รัน `./mock-client` แล้วเงียบไม่มีอะไรขึ้น | เผลอกด `Ctrl+C` ระหว่าง `go build` ทำให้ได้ไฟล์ขนาด `0 bytes` (เช็กด้วย `ls -lh mock-client`) | สั่ง `go build -v -o mock-client ./cmd/mock-client` ใหม่แล้วรอจนเสร็จ |
+| โฟลเดอร์ `cmd/` หายตอน `git clone` | ใน `.gitignore` เขียนชื่อ binary โดยไม่มี `/` นำหน้า (`kms-server` แทนที่จะเป็น `/kms-server`) | ใช้ `/kms-server`, `/mock-client`, `/audit-verifier` ใน `.gitignore` (แก้ไขแล้วใน `main`) |
+
