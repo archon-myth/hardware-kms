@@ -111,8 +111,10 @@
 
 > **ภาพรวม:** Terminal 3 (`mock-client`) ทำตัวเป็น **App Server** ที่ขอใช้กุญแจจาก Raspberry Pi (`kms-server`) ผ่านท่อ **mTLS** (ยืนยันตัวตนด้วย `client.crt` ก่อนเสมอ ถ้าไม่มีใบรับรอง Pi จะตัดทิ้งทันที)
 >
+> **วิธีรัน Terminal UI (แนะนำ):** พิมพ์ `./mock-client` ใน Terminal 3 (บน Pi) แล้วเลือกเมนู **`[1]`–`[8]`** ได้เลย (ค่าเริ่มต้นชี้ไปที่ `https://localhost:8443` อยู่แล้ว — เมนู `[3]` ให้พิมพ์ข้อความจริงเพื่อเข้ารหัส และเมนู `[4]` จะถอดกลับมาเป็นข้อความเดิมหลังกด Approve!)
+>
 > **หมายเหตุสำคัญเรื่อง `--addr`:**
-> - ถ้ารัน `./mock-client` จาก **Terminal 3 ที่ SSH เข้าไปใน Raspberry Pi เอง** ให้เปลี่ยน `https://kms.local:8443` เป็น **`https://localhost:8443`**
+> - ถ้ารัน `./mock-client` จาก **Terminal 3 ที่ SSH เข้าไปใน Raspberry Pi เอง** ให้ใช้ **`https://localhost:8443`**
 > - ถ้ารันจากเครื่อง Windows แล้วติด Application Control บล็อก `.exe` ให้ใช้การ SSH เข้า Pi ใน Terminal 3 แทน (ดูวิธีแก้ปัญหาเพิ่มเติมใน [README.md](../README.md))
 
 ### 5.1 ลองยิงก่อน Unseal (`--action dek`)

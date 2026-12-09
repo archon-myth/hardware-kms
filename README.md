@@ -109,31 +109,33 @@ sudo KMS_KEY_HASH="<วาง_KMS_KEY_HASH>" ./kms-server --mock-gpio=false
 
 ---
 
-## 4. คำสั่งยิงทดสอบด้วย `mock-client` (รันบนโน๊ตบุ๊คหรืออีก Terminal)
+## 4. การใช้งาน `mock-client` (โหมด Terminal UI และโหมดคำสั่ง CLI)
 
-> หากทดสอบบนเครื่องเดียวกันให้ใส่ `--addr https://localhost:8443` หรือถ้ายิงจากโน๊ตบุ๊คเข้า Pi ให้ใช้ `--addr https://kms.local:8443`
+### วิธีที่ 1: โหมด Terminal UI (แนะนำ — ใช้งานง่ายสุด ไม่ต้องก๊อปวาง Key ยาวๆ)
+
+พิมพ์คำสั่งเดียว (บน Pi ใช้ `https://localhost:8443` หรือค่าเริ่มต้นได้เลย):
+```bash
+./mock-client
+```
+หน้าจอจะขึ้นเมนู **`[0-8]`** ให้เลือกกดได้เลย:
+- **`[1]`** เช็กสถานะเครื่อง (`SEALED` / `READY`)
+- **`[2]`** ปลดล็อกเครื่องด้วย Key 2-of-3 (วาง `Share 1`, `Share 2` ทีละบรรทัด)
+- **`[3]` เข้ารหัสข้อความ (Envelope Encryption):** พิมพ์ข้อความลับ (เช่น `"โอนเงิน 50000 บาท"`) -> ขอ DEK จาก Pi มาเข้ารหัสข้อความให้เป็น `Ciphertext` + `Encrypted DEK` และจำค่าไว้ให้อัตโนมัติ
+- **`[4]` ถอดรหัสข้อความ (Critical):** ส่ง `Encrypted DEK` ไปขอถอด -> **กดปุ่ม Approve (`GPIO 17`) หรือพิมพ์ `a` ใน Terminal 1** -> ถอดรหัสกลับมาเป็นข้อความเดิมเป๊ะๆ
+- **`[5]`** เซ็นลายมือชื่อดิจิทัล (Ed25519 Sign — รอปุ่ม Approve/Deny)
+- **`[6]`** สร้าง Blind Index (HMAC-SHA256)
+- **`[7]`** ทดสอบ Replay Attack (ยิง Nonce เดิมซ้ำ -> ครั้งที่ 2 โดน `403 Forbidden`)
+- **`[8]`** ล็อกเครื่อง / ล้าง RAM (`Seal & Zeroize`)
+
+### วิธีที่ 2: โหมดคำสั่ง CLI (`--action`)
 
 ```bash
-# 1. เช็กสถานะเครื่อง (SEALED / READY)
-./mock-client --addr https://kms.local:8443 --action health
-
-# 2. ทดสอบยิงก่อน Unseal (ต้องโดน 409 Conflict)
-./mock-client --addr https://kms.local:8443 --action dek
-
-# 3. Unseal ด้วย 2-of-3 Key Shares (Share 1 + Share 3)
-./mock-client --addr https://kms.local:8443 --action unseal --shares "<Share_1>,<Share_3>"
-
-# 4. ขอสร้าง DEK (Routine Policy — ผ่านอัตโนมัติ ได้ encrypted_dek กลับมา)
-./mock-client --addr https://kms.local:8443 --action dek
-
-# 5. ขอ Decrypt DEK (Critical Policy — ต้องกด Approve ภายใน 15 วิ)
-./mock-client --addr https://kms.local:8443 --action decrypt --encrypted-dek "<encrypted_dek>" --context "tx=99182"
-
-# 6. ขอ Sign ข้อมูล (Critical Policy — ต้องกด Approve ภายใน 15 วิ)
-./mock-client --addr https://kms.local:8443 --action sign --payload "tx=99182&amt=5000" --context "approve-tx"
-
-# 7. ทดสอบ Replay Attack (ยิง Nonce เดิมซ้ำ — ครั้งที่ 2 ต้องโดน 403 Forbidden)
-./mock-client --addr https://kms.local:8443 --action replay
+./mock-client --addr https://localhost:8443 --action health
+./mock-client --addr https://localhost:8443 --action unseal --shares "<Share_1>,<Share_3>"
+./mock-client --addr https://localhost:8443 --action dek
+./mock-client --addr https://localhost:8443 --action decrypt --encrypted-dek "<encrypted_dek>" --context "tx=99182"
+./mock-client --addr https://localhost:8443 --action sign --payload "tx=99182" --context "approve-tx"
+./mock-client --addr https://localhost:8443 --action replay
 ```
 
 ### ตรวจความถูกต้องของ Audit Log (Offline CLI Verifier)
