@@ -139,7 +139,14 @@
   ```bash
   ./mock-client --addr https://kms.local:8443 --action dek
   ```
-- **ทำไมไม่ต้องกดปุ่ม (Routine Policy):** การสร้างกุญแจชั่วคราว (DEK) เพื่อเข้ารหัสข้อมูลขาเข้ามีความเสี่ยงต่ำ จึงอนุมัติอัตโนมัติภายใต้ Rate Limit เพื่อไม่ให้เกิดคอขวด
+  - **ความหมายของคำสั่ง:**
+    - `./mock-client` = รันโปรแกรมจำลอง App Server (Client) โดยใช้ใบรับรอง `certs/client.crt` ยืนยันตัวตน mTLS อัตโนมัติ
+    - `--addr https://kms.local:8443` = ระบุที่อยู่ของ KMS Server บน Raspberry Pi (พอร์ต `8443`)
+    - `--action dek` = สั่งยิง `POST /v1/keys/dek` เพื่อขอให้ Pi สร้าง **DEK (Data Encryption Key)** ชุดใหม่
+- **สิ่งที่ถูกเข้ารหัสคืออะไร (Envelope Encryption)?**
+  - **ไม่ได้ส่งข้อความลูกค้าไปให้ Pi เข้ารหัสตรงๆ** (เพราะ Pi 3 มี CPU/RAM จำกัด) แต่ Pi จะสร้างกุญแจสุ่ม 256-bit (`plaintext_dek`) แล้วใช้ **Master Key** ห่อ (เข้ารหัส) กุญแจนั้นเป็น `encrypted_dek` ส่งกลับมาให้ทั้งคู่
+  - ในระบบจริง **ฝั่ง App Server** จะนำ `plaintext_dek` ไปเข้ารหัสข้อความลูกค้าเอง (เช่น `"สมชาย ยอดเงิน 50,000"`) แล้วลบ `plaintext_dek` ทิ้ง เก็บเฉพาะ `Ciphertext + encrypted_dek` ลงฐานข้อมูล
+- **ทำไมไม่ต้องกดปุ่ม (Routine Policy):** การสร้าง DEK ใหม่เพื่อเข้ารหัสข้อมูลขาเข้ามีความเสี่ยงต่ำ จึงอนุมัติอัตโนมัติภายใต้ Rate Limit เพื่อไม่ให้เกิดคอขวด
 - **ผลลัพธ์:** ได้ `plaintext_dek` และ `encrypted_dek` กลับมาทันที (**คัดลอก `<encrypted_dek>` เก็บไว้ใช้ในข้อ 5.4**)
 
 ### 5.4 ยิง Critical API — Decrypt DEK + กดปุ่ม Approve (`--action decrypt`)
@@ -147,7 +154,8 @@
   ```bash
   ./mock-client --addr https://kms.local:8443 --action decrypt --encrypted-dek "<encrypted_dek>" --context "tx=99182"
   ```
-- **ทำไมต้องกดปุ่ม (Critical Policy):** สมมติ App Server โดนแฮกเกอร์เจาะ (RCE / SQL Injection) แฮกเกอร์จะพยายามสั่งถอดรหัสข้อมูลทั้งฐานข้อมูล ระบบ KMS จึง **ไม่ยอมถอดให้ทันที**
+- **การทำงานของขั้นนี้:** App Server ต้องการเปิดอ่านข้อมูลลูกค้าที่เข้ารหัสไว้ จึงส่ง **`encrypted_dek`** จากข้อ 5.3 กลับมาให้ Raspberry Pi ช่วยแกะคืนเป็น **`plaintext_dek`** (เพื่อนำไปถอดรหัสข้อความลูกค้าฝั่ง App Server ต่อ)
+- **ทำไมต้องกดปุ่ม (Critical Policy):** สมมติ App Server โดนแฮกเกอร์เจาะ (RCE / SQL Injection) แฮกเกอร์จะพยายามสั่งถอดรหัสข้อมูลทั้งฐานข้อมูล ระบบ KMS จึง **ไม่ยอมแกะ `encrypted_dek` ให้ทันที**
 - **สิ่งที่เกิดขึ้นและการกระทำ:**
   1. Terminal 3 จะ **ค้างรอ**
   2. บนบอร์ด Pi **LED เหลืองกะพริบ + Buzzer ดัง** นับถอยหลัง 15 วินาที
