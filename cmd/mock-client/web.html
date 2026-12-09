@@ -291,7 +291,7 @@
       document.getElementById('waitBanner').style.display = on ? 'inline-flex' : 'none';
     }
 
-    async function apiCall(path, body, isCritical = false) {
+    async function apiCall(path, body, isCritical = false, silent = false) {
       if (isCritical) setWaiting(true);
       try {
         const res = await fetch(path, {
@@ -300,18 +300,22 @@
           body: body ? JSON.stringify(body) : undefined
         });
         const data = await res.json();
-        logLine(`${path} -> HTTP ${res.status}: ${JSON.stringify(data)}`, res.ok ? 'ok-txt' : 'err-txt');
+        if (!silent) {
+          logLine(`${path} -> HTTP ${res.status}: ${JSON.stringify(data)}`, res.ok ? 'ok-txt' : 'err-txt');
+        }
         updateTelemetry(data);
         return { ok: res.ok, status: res.status, data };
       } catch (e) {
-        logLine(`${path} -> ERROR: ${e}`, 'err-txt');
+        if (!silent) {
+          logLine(`${path} -> ERROR: ${e}`, 'err-txt');
+        }
         return { ok: false, status: 0, data: { error: String(e) } };
       } finally {
         if (isCritical) setWaiting(false);
       }
     }
 
-    async function checkHealth() { await apiCall('/api/health'); }
+    async function checkHealth(silent = false) { await apiCall('/api/health', null, false, silent); }
 
     async function fetchAudit() {
       try {
@@ -351,8 +355,8 @@
       }
     }
 
-    async function refreshAll() {
-      await checkHealth();
+    async function refreshAll(silent = false) {
+      await checkHealth(silent);
       await fetchAudit();
     }
 
@@ -434,8 +438,8 @@
       await refreshAll();
     }
 
-    refreshAll();
-    setInterval(refreshAll, 5000);
+    refreshAll(false);
+    setInterval(() => refreshAll(true), 5000);
   </script>
 </body>
 </html>
