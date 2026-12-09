@@ -109,9 +109,20 @@ sudo KMS_KEY_HASH="<วาง_KMS_KEY_HASH>" ./kms-server --mock-gpio=false
 
 ---
 
-## 4. การใช้งาน `mock-client` (โหมด Terminal UI และโหมดคำสั่ง CLI)
+## 4. การใช้งาน `mock-client` (Web UI, Terminal UI, และคำสั่ง CLI)
 
-### วิธีที่ 1: โหมด Terminal UI (แนะนำ — ใช้งานง่ายสุด ไม่ต้องก๊อปวาง Key ยาวๆ)
+### วิธีที่ 1: โหมด Web UI ธีม Terminal (แนะนำที่สุดสำหรับนำเสนอ!)
+
+รันคำสั่งนี้ใน Terminal 3 บน Raspberry Pi:
+```bash
+./mock-client --web :8080
+```
+จากนั้นเปิดเบราว์เซอร์ (Chrome / Edge) บนโน๊ตบุ๊คเข้าไปที่:
+- **`http://kms.local:8080`** *(หรือ `http://<IP_ของ_Pi>:8080`)*
+
+หน้าเว็บมีปุ่มครบทุกขั้นตอน (`STEP 1` Unseal 2-of-3, `STEP 2` เข้ารหัส/ถอดรหัสข้อความจริงด้วย AES-256-GCM, `STEP 3` Sign / Blind Index / Replay Attack) พร้อม Sticky Status Bar (`SEALED`/`READY` + ป้ายกะพริบรอกดปุ่มบน Pi) และกล่อง Terminal Console Log สดด้านล่าง
+
+### วิธีที่ 2: โหมด Terminal UI (ใช้งานผ่าน SSH ไม่ต้องเปิดเบราว์เซอร์)
 
 พิมพ์คำสั่งเดียว (บน Pi ใช้ `https://localhost:8443` หรือค่าเริ่มต้นได้เลย):
 ```bash
@@ -127,7 +138,7 @@ sudo KMS_KEY_HASH="<วาง_KMS_KEY_HASH>" ./kms-server --mock-gpio=false
 - **`[7]`** ทดสอบ Replay Attack (ยิง Nonce เดิมซ้ำ -> ครั้งที่ 2 โดน `403 Forbidden`)
 - **`[8]`** ล็อกเครื่อง / ล้าง RAM (`Seal & Zeroize`)
 
-### วิธีที่ 2: โหมดคำสั่ง CLI (`--action`)
+### วิธีที่ 3: โหมดคำสั่ง CLI (`--action`)
 
 ```bash
 ./mock-client --addr https://localhost:8443 --action health
