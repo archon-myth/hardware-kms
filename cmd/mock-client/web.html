@@ -210,8 +210,13 @@
           <div class="result-box" id="blindResult" style="margin-top:6px">ผลลัพธ์ HMAC Index จะแสดงที่นี่...</div>
         </div>
         <div>
-          <button class="danger" onclick="doReplay()" style="width:100%">ทดสอบ REPLAY ATTACK (ยิง Nonce ซ้ำ 2 รอบ)</button>
-          <div class="result-box" id="replayResult" style="margin-top:6px">ผลทดสอบ Replay Attack จะแสดงที่นี่...</div>
+          <label>ทดสอบการโจมตี (Security &amp; Threat Model Tests)</label>
+          <div class="row">
+            <button class="danger" onclick="doReplay()">REPLAY ATTACK</button>
+            <button class="danger" onclick="doNoCert()">NO CERT (mTLS FAIL)</button>
+            <button class="danger" onclick="doBadUnseal()">UNSEAL ผิด 3 ครั้ง (PANIC)</button>
+          </div>
+          <div class="result-box" id="replayResult" style="margin-top:6px">ผลทดสอบการโจมตีจะแสดงที่นี่...</div>
         </div>
       </div>
     </div>
@@ -431,11 +436,32 @@
     async function doReplay() {
       const r = await apiCall('/api/replay', {});
       if (r.data && r.data.request_1_status) {
-        setBox('replayResult', `รอบ 1: HTTP ${r.data.request_1_status} (ผ่าน) | รอบ 2: HTTP ${r.data.request_2_status} (ถูกบล็อก Replay!)`, r.data.request_2_status === 403);
+        setBox('replayResult', `Replay: รอบ 1 HTTP ${r.data.request_1_status} | รอบ 2 HTTP ${r.data.request_2_status} (ถูกบล็อก!)`, r.data.request_2_status === 403);
       } else {
         setBox('replayResult', 'ERROR: ' + (r.data.error || 'failed'), false);
       }
-      await refreshAll();
+      await refreshAll(true);
+    }
+
+    async function doNoCert() {
+      const r = await apiCall('/api/test-no-cert', {});
+      if (r.data && r.data.blocked) {
+        setBox('replayResult', 'mTLS Blocked! ตัดการเชื่อมต่อตั้งแต่ TLS Handshake: ' + r.data.reason, true);
+      } else {
+        setBox('replayResult', 'WARNING: server accepted connection without client cert!', false);
+      }
+      await refreshAll(true);
+    }
+
+    async function doBadUnseal() {
+      const r = await apiCall('/api/test-bad-unseal', {});
+      if (r.data && r.data.attempts) {
+        const last = r.data.attempts[r.data.attempts.length - 1];
+        setBox('replayResult', `ส่ง Share ผิด 3 ครั้ง -> รอบ 3: HTTP ${last.status} ${last.body}`, true);
+      } else {
+        setBox('replayResult', 'ERROR: ' + (r.data.error || 'failed'), false);
+      }
+      await refreshAll(true);
     }
 
     refreshAll(false);

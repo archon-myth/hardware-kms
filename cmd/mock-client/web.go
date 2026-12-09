@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"embed"
 	"encoding/base64"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 )
 
 //go:embed web.html
@@ -180,6 +182,59 @@ func runWebUI(kmsClient *http.Client, kmsBase, listenAddr string) {
 			"request_1_body":   strings.TrimSpace(string(b1)),
 			"request_2_status": s2,
 			"request_2_body":   strings.TrimSpace(string(b2)),
+		})
+	})
+
+	mux.HandleFunc("POST /api/test-no-cert", func(w http.ResponseWriter, _ *http.Request) {
+		noCertClient := &http.Client{
+			Timeout: 5 * time.Second,
+			Transport: &http.Transport{
+				TLSClientConfig: &tls.Config{
+					InsecureSkipVerify: true, // test specifically that server rejects missing client cert
+				},
+			},
+		}
+		resp, err := noCertClient.Get(kmsBase + "/v1/health")
+		if err != nil {
+			writeWebJSON(w, http.StatusOK, map[string]any{
+				"blocked": true,
+				"reason":  err.Error(),
+			})
+			return
+		}
+		resp.Body.Close()
+		writeWebJSON(w, http.StatusOK, map[string]any{
+			"blocked": false,
+			"status":  resp.StatusCode,
+		})
+	})
+
+	mux.HandleFunc("POST /api/test-bad-unseal", func(w http.ResponseWriter, _ *http.Request) {
+		bad1 := make([]byte, 33)
+		bad1[0] = 1
+		bad2 := make([]byte, 33)
+		bad2[0] = 2
+		payload := map[string]any{
+			"shares": []string{
+				base64.StdEncoding.EncodeToString(bad1),
+				base64.StdEncoding.EncodeToString(bad2),
+			},
+		}
+		var attempts []map[string]any
+		for i := 1; i <= 3; i++ {
+			st, body, err := postJSONRaw(kmsClient, kmsBase+"/v1/unseal", payload)
+			if err != nil {
+				writeWebJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+				return
+			}
+			attempts = append(attempts, map[string]any{
+				"attempt": i,
+				"status":  st,
+				"body":    strings.TrimSpace(string(body)),
+			})
+		}
+		writeWebJSON(w, http.StatusOK, map[string]any{
+			"attempts": attempts,
 		})
 	})
 
