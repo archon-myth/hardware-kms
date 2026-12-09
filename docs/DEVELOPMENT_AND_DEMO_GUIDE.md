@@ -219,3 +219,17 @@
    ./audit-verifier --file logs/audit.ndjson
    # ผล: [FAIL] Tampering or corruption detected... (ชี้บรรทัดที่ถูกแก้ทันที)
    ```
+
+---
+
+## 7. เช็กลิสต์ก่อนเริ่มนำเสนอทุกครั้ง (Pre-Demo Quick Checklist)
+
+1. อัปเดตโค้ดและ build ตัวล่าสุดบน Raspberry Pi:
+   ```bash
+   cd ~/hardware-kms && git pull origin main && go build -o mock-client ./cmd/mock-client
+   ```
+2. ปิด Swap ก่อนเปิดเครื่องสาธิต (กรณีรีบูตเครื่องแล้ว `zram` swap เปิดกลับมา):
+   ```bash
+   sudo swapoff -a && free -h   # ต้องเห็น Swap: 0B
+   ```
+3. เปิด `./kms-server` ใน Terminal 1 และ `./mock-client --web :8080` ใน Terminal 3 แล้วเปิดเบราว์เซอร์ที่ `http://kms.local:8080` ได้เลย!
