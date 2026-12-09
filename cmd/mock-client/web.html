@@ -14,70 +14,79 @@
       --amber: #ffb000;
       --red: #ff4455;
       --text: #d6f5df;
-      --muted: #6c8f76;
+      --muted: #7aa384;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 20px;
-      background: radial-gradient(circle at top, #0f1c13 0%, var(--bg) 65%);
+      padding: 16px;
+      background: radial-gradient(circle at top, #0f1c13 0%, var(--bg) 70%);
       color: var(--text);
       font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
       font-size: 13px;
       line-height: 1.5;
     }
-    .container { max-width: 1120px; margin: 0 auto; }
+    .container { max-width: 1180px; margin: 0 auto; }
     .header {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      border: 1px solid var(--border); background: var(--panel); padding: 14px 18px;
-      border-radius: 6px; margin-bottom: 16px;
-      box-shadow: 0 0 20px rgba(0, 255, 136, 0.06);
+      position: sticky; top: 10px; z-index: 10;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      border: 1px solid var(--border); background: rgba(13, 20, 15, 0.96); backdrop-filter: blur(6px);
+      padding: 12px 16px; border-radius: 6px; margin-bottom: 14px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
     }
-    .title { font-size: 16px; font-weight: bold; color: var(--green); letter-spacing: 0.5px; }
-    .subtitle { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .title { font-size: 15px; font-weight: bold; color: var(--green); }
+    .subtitle { color: var(--muted); font-size: 11px; margin-top: 2px; }
     .badge {
       padding: 5px 12px; border-radius: 4px; font-weight: bold; font-size: 12px;
       border: 1px solid currentColor; display: inline-flex; align-items: center; gap: 6px;
     }
-    .badge.SEALED { color: var(--red); background: rgba(255, 68, 85, 0.1); }
-    .badge.READY { color: var(--green); background: rgba(0, 255, 136, 0.1); }
-    .badge.WAIT { color: var(--amber); background: rgba(255, 176, 0, 0.12); animation: pulse 1s infinite; }
-    @keyframes pulse { 50% { opacity: 0.45; } }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .badge.SEALED { color: var(--red); background: rgba(255, 68, 85, 0.12); }
+    .badge.READY { color: var(--green); background: rgba(0, 255, 136, 0.12); }
+    .badge.WAIT { color: var(--amber); background: rgba(255, 176, 0, 0.15); animation: pulse 1s infinite; }
+    @keyframes pulse { 50% { opacity: 0.4; } }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
     .card {
       border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 14px;
       display: flex; flex-direction: column; gap: 10px;
     }
     .card h2 {
       margin: 0; font-size: 13px; color: var(--green); border-bottom: 1px dashed var(--border);
-      padding-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;
+      padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center;
     }
+    .step-tag {
+      font-size: 10px; padding: 2px 6px; border-radius: 3px;
+      background: rgba(0, 255, 136, 0.12); color: var(--green); border: 1px solid var(--green-dim);
+    }
+    .hint { font-size: 11px; color: var(--muted); margin: 0; }
     label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
-    input, textarea {
+    input {
       width: 100%; background: #060a07; color: var(--text); border: 1px solid var(--border);
       border-radius: 4px; padding: 8px 10px; font-family: inherit; font-size: 12px; outline: none;
     }
-    input:focus, textarea:focus { border-color: var(--green); }
+    input:focus { border-color: var(--green); }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
     button {
-      background: rgba(0, 255, 136, 0.1); color: var(--green); border: 1px solid var(--green-dim);
+      background: rgba(0, 255, 136, 0.12); color: var(--green); border: 1px solid var(--green-dim);
       border-radius: 4px; padding: 8px 12px; font-family: inherit; font-size: 12px; font-weight: bold;
       cursor: pointer; transition: 0.15s;
     }
     button:hover { background: var(--green); color: #051008; }
-    button.warn { color: var(--amber); border-color: var(--amber); background: rgba(255, 176, 0, 0.08); }
+    button.warn { color: var(--amber); border-color: var(--amber); background: rgba(255, 176, 0, 0.1); }
     button.warn:hover { background: var(--amber); color: #0a0800; }
-    button.danger { color: var(--red); border-color: var(--red); background: rgba(255, 68, 85, 0.08); }
+    button.danger { color: var(--red); border-color: var(--red); background: rgba(255, 68, 85, 0.1); }
     button.danger:hover { background: var(--red); color: #fff; }
     .result-box {
       background: #050806; border: 1px solid var(--border); border-radius: 4px;
-      padding: 8px 10px; font-size: 12px; word-break: break-all; min-height: 36px;
+      padding: 8px 10px; font-size: 12px; word-break: break-all; min-height: 36px; color: var(--muted);
     }
+    .result-box.ok { color: var(--green); border-color: var(--green-dim); }
+    .result-box.err { color: var(--red); border-color: var(--red); }
     .terminal {
       border: 1px solid var(--border); background: #040705; border-radius: 6px; padding: 12px;
-      height: 240px; overflow-y: auto; font-size: 12px;
+      height: 210px; overflow-y: auto; overflow-x: hidden; font-size: 12px;
     }
-    .log-line { margin-bottom: 4px; }
+    .log-line { margin-bottom: 5px; white-space: pre-wrap; word-break: break-all; }
     .log-time { color: var(--muted); }
     .log-ok { color: var(--green); }
     .log-err { color: var(--red); }
@@ -92,8 +101,8 @@
         <div class="subtitle">mTLS Zero-Trust Client &bull; Envelope Encryption &bull; Physical Presence Gate</div>
       </div>
       <div class="row" style="align-items:center">
-        <span id="waitBanner" class="badge WAIT" style="display:none">WAITING FOR PHYSICAL BUTTON ON PI (15s)...</span>
-        <span id="stateBadge" class="badge SEALED">STATE: UNKNOWN</span>
+        <span id="waitBanner" class="badge WAIT" style="display:none">รอกดปุ่ม APPROVE / DENY บนบอร์ด PI (15s)...</span>
+        <span id="stateBadge" class="badge SEALED">STATE: CHECKING...</span>
         <button onclick="checkHealth()">REFRESH</button>
       </div>
     </div>
@@ -101,7 +110,8 @@
     <div class="grid">
       <!-- Panel 1: Unseal / Seal -->
       <div class="card">
-        <h2>1. Lifecycle &amp; 2-of-3 Unseal</h2>
+        <h2><span>1. ปลดล็อกเครื่อง (2-of-3 Unseal)</span><span class="step-tag">STEP 1</span></h2>
+        <p class="hint">วาง Key Share 2 จาก 3 ชิ้นที่ได้จาก <code>--init-keys</code> เพื่อปลุก Master Key ขึ้น RAM</p>
         <div>
           <label>Share 1 (Base64)</label>
           <input id="share1" placeholder="AZg2yM..." />
@@ -111,57 +121,65 @@
           <input id="share2" placeholder="Au1zY6..." />
         </div>
         <div class="row">
-          <button onclick="doUnseal()">UNSEAL (2-of-3)</button>
+          <button onclick="doUnseal()">UNSEAL (เปิดระบบ)</button>
           <button class="danger" onclick="doSeal()">SEAL &amp; ZEROIZE RAM</button>
         </div>
+        <div class="result-box" id="unsealResult">ผลลัพธ์ Unseal / Public Key จะแสดงที่นี่...</div>
       </div>
 
       <!-- Panel 2: Envelope Encryption -->
       <div class="card">
-        <h2>2. Envelope Encryption (AES-256-GCM)</h2>
+        <h2><span>2. เข้ารหัส &amp; ถอดรหัสข้อความ</span><span class="step-tag">STEP 2</span></h2>
+        <p class="hint">เข้ารหัสทำงานอัตโนมัติ (Routine) &bull; ถอดรหัสต้องกดปุ่มยืนยัน (Critical)</p>
         <div>
-          <label>Plaintext Message (ข้อความที่ต้องการเข้ารหัส)</label>
+          <label>ข้อความที่ต้องการเข้ารหัส</label>
           <input id="plainMsg" placeholder="เช่น โอนเงิน 50,000 บาท บัญชี 123-456" />
         </div>
         <div class="row">
-          <button onclick="doEncryptMsg()">ENCRYPT MESSAGE (Routine)</button>
-          <button class="warn" onclick="doDecryptMsg()">DECRYPT MESSAGE (Critical / Button)</button>
+          <button onclick="doEncryptMsg()">เข้ารหัส (Encrypt)</button>
+          <button class="warn" onclick="doDecryptMsg()">ถอดรหัส (ต้องกดปุ่ม PI)</button>
         </div>
         <div>
-          <label>Encrypted DEK + Ciphertext (อัปเดตอัตโนมัติ)</label>
-          <input id="encDEK" placeholder="Encrypted DEK (Base64)" style="margin-bottom:6px" />
-          <input id="cipherText" placeholder="Ciphertext (Base64)" />
+          <label>Encrypted DEK (กุญแจที่ห่อด้วย Master Key)</label>
+          <input id="encDEK" placeholder="อัปเดตอัตโนมัติหลังกดเข้ารหัส..." />
         </div>
-        <div class="result-box" id="decryptResult">Decrypted output will appear here...</div>
+        <div>
+          <label>Ciphertext (ข้อความที่ถูกเข้ารหัสแล้ว)</label>
+          <input id="cipherText" placeholder="อัปเดตอัตโนมัติหลังกดเข้ารหัส..." />
+        </div>
+        <div class="result-box" id="decryptResult">ข้อความที่ถอดรหัสแล้วจะแสดงที่นี่...</div>
       </div>
 
       <!-- Panel 3: Sign, Blind Index & Replay -->
       <div class="card">
-        <h2>3. Signing, Blind Index &amp; Security Test</h2>
+        <h2><span>3. เซ็นรับรอง / Hash / ทดสอบโจมตี</span><span class="step-tag">STEP 3</span></h2>
         <div>
-          <label>Payload for Ed25519 Sign (Critical / Button)</label>
+          <label>ข้อมูลสำหรับเซ็นลายมือชื่อ Ed25519 (ต้องกดปุ่ม PI)</label>
           <div class="row">
             <input id="signPayload" value="tx=99182&amp;amount=50000" style="flex:1" />
             <button class="warn" onclick="doSign()">SIGN</button>
           </div>
+          <div class="result-box" id="signResult" style="margin-top:6px">ผลลัพธ์ Signature จะแสดงที่นี่...</div>
         </div>
         <div>
-          <label>Value for HMAC-SHA256 Blind Index (Routine)</label>
+          <label>ข้อมูลสำหรับสร้าง Blind Index (HMAC-SHA256)</label>
           <div class="row">
             <input id="blindVal" value="1100200300401" style="flex:1" />
             <button onclick="doBlindIndex()">HASH INDEX</button>
           </div>
+          <div class="result-box" id="blindResult" style="margin-top:6px">ผลลัพธ์ HMAC Index จะแสดงที่นี่...</div>
         </div>
-        <div class="row" style="margin-top:4px">
-          <button class="danger" onclick="doReplay()">RUN REPLAY ATTACK TEST</button>
+        <div>
+          <button class="danger" onclick="doReplay()" style="width:100%">ทดสอบ REPLAY ATTACK (ยิง Nonce ซ้ำ 2 รอบ)</button>
+          <div class="result-box" id="replayResult" style="margin-top:6px">ผลทดสอบ Replay Attack จะแสดงที่นี่...</div>
         </div>
       </div>
     </div>
 
     <div class="card">
       <div class="row" style="justify-content:space-between; align-items:center">
-        <h2 style="border:none; margin:0; padding:0">Terminal Output Log</h2>
-        <button onclick="document.getElementById('termLog').innerHTML=''">CLEAR</button>
+        <h2 style="border:none; margin:0; padding:0">TERMINAL CONSOLE LOG (REAL-TIME)</h2>
+        <button onclick="document.getElementById('termLog').innerHTML=''">CLEAR LOG</button>
       </div>
       <div id="termLog" class="terminal"></div>
     </div>
@@ -177,6 +195,12 @@
       div.querySelector('.' + cls).textContent = msg;
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
+    }
+
+    function setBox(id, text, ok) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'result-box ' + (ok === true ? 'ok' : ok === false ? 'err' : '');
     }
 
     function setBadge(state) {
@@ -204,7 +228,7 @@
         return { ok: res.ok, status: res.status, data };
       } catch (e) {
         logLine(`${path} -> ERROR: ${e}`, 'log-err');
-        return { ok: false, data: { error: String(e) } };
+        return { ok: false, status: 0, data: { error: String(e) } };
       } finally {
         if (isCritical) setWaiting(false);
       }
@@ -215,10 +239,20 @@
     async function doUnseal() {
       const s1 = document.getElementById('share1').value.trim();
       const s2 = document.getElementById('share2').value.trim();
-      await apiCall('/api/unseal', { shares: [s1, s2] });
+      const r = await apiCall('/api/unseal', { shares: [s1, s2] });
+      if (r.ok) {
+        setBox('unsealResult', 'READY | Public Key: ' + r.data.public_key, true);
+      } else {
+        setBox('unsealResult', 'ERROR: ' + (r.data.error || 'unseal failed'), false);
+      }
     }
 
-    async function doSeal() { await apiCall('/api/seal', {}); }
+    async function doSeal() {
+      const r = await apiCall('/api/seal', {});
+      if (r.ok) {
+        setBox('unsealResult', 'SEALED (Zeroized Master Key in RAM)', false);
+      }
+    }
 
     async function doEncryptMsg() {
       const msg = document.getElementById('plainMsg').value;
@@ -226,37 +260,51 @@
       if (r.ok) {
         document.getElementById('encDEK').value = r.data.encrypted_dek;
         document.getElementById('cipherText').value = r.data.ciphertext;
-        document.getElementById('decryptResult').textContent = 'Encrypted! Press DECRYPT MESSAGE and approve on Pi.';
+        setBox('decryptResult', 'เข้ารหัสสำเร็จ! กดปุ่ม "ถอดรหัส" แล้วกด Approve บน Pi เพื่อดูข้อความเดิม', true);
+      } else {
+        setBox('decryptResult', 'ERROR: ' + (r.data.error || 'failed'), false);
       }
     }
 
     async function doDecryptMsg() {
-      logLine('Waiting for physical Approve button on Raspberry Pi (or "a" in mock terminal)...', 'log-warn');
+      logLine('กำลังรอกดปุ่ม Approve บน Raspberry Pi (หรือพิมพ์ "a" ใน Terminal 1)...', 'log-warn');
       const r = await apiCall('/api/decrypt-msg', {
         encrypted_dek: document.getElementById('encDEK').value.trim(),
         ciphertext: document.getElementById('cipherText').value.trim()
       }, true);
-      const out = document.getElementById('decryptResult');
       if (r.ok) {
-        out.style.color = 'var(--green)';
-        out.textContent = 'DECRYPTED PLAINTEXT: "' + r.data.plaintext + '"';
+        setBox('decryptResult', 'ถอดรหัสสำเร็จ! ข้อความเดิม: "' + r.data.plaintext + '"', true);
       } else {
-        out.style.color = 'var(--red)';
-        out.textContent = 'DENIED / ERROR: ' + (r.data.error || 'failed');
+        setBox('decryptResult', 'DENIED / ERROR: ' + (r.data.error || 'failed'), false);
       }
     }
 
     async function doSign() {
-      logLine('Sending Sign request... waiting for physical approval on Pi...', 'log-warn');
-      await apiCall('/api/sign', { payload: document.getElementById('signPayload').value }, true);
+      logLine('กำลังส่งคำขอ Sign... รอกดปุ่ม Approve/Deny บน Pi...', 'log-warn');
+      const r = await apiCall('/api/sign', { payload: document.getElementById('signPayload').value }, true);
+      if (r.ok) {
+        setBox('signResult', 'Signature: ' + r.data.signature, true);
+      } else {
+        setBox('signResult', 'DENIED / ERROR: ' + (r.data.error || 'failed'), false);
+      }
     }
 
     async function doBlindIndex() {
-      await apiCall('/api/blind-index', { value: document.getElementById('blindVal').value });
+      const r = await apiCall('/api/blind-index', { value: document.getElementById('blindVal').value });
+      if (r.ok) {
+        setBox('blindResult', 'HMAC Index: ' + r.data.index, true);
+      } else {
+        setBox('blindResult', 'ERROR: ' + (r.data.error || 'failed'), false);
+      }
     }
 
     async function doReplay() {
-      await apiCall('/api/replay', {});
+      const r = await apiCall('/api/replay', {});
+      if (r.data && r.data.request_1_status) {
+        setBox('replayResult', `รอบ 1: HTTP ${r.data.request_1_status} (ผ่าน) | รอบ 2: HTTP ${r.data.request_2_status} (ถูกบล็อก Replay!)`, r.data.request_2_status === 403);
+      } else {
+        setBox('replayResult', 'ERROR: ' + (r.data.error || 'failed'), false);
+      }
     }
 
     checkHealth();
