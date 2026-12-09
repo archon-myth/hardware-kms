@@ -1,0 +1,6 @@
+kms-server
+audit-verifier
+mock-client
+certs/*.key
+certs/*.pem
+logs/*.ndjson
