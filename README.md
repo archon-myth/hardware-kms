@@ -32,6 +32,24 @@ hardware-kms/
 
 ## 2. การตั้งค่าเริ่มต้น (ทำครั้งเดียว)
 
+### 2.0 ตั้งค่า Wi-Fi และเชื่อมต่อ SSH เข้า Raspberry Pi
+
+- **ค่าเชื่อมต่อเครือข่ายและบัญชีของบอร์ด:**
+  - **Wi-Fi SSID:** `NetworkS` | **Password:** `185091100`
+  - **Hostname / SSH User:** `admin@kms.local` | **Password:** `adminkms`
+
+1. **ตั้งค่า Wi-Fi บน Raspberry Pi (กรณีเชื่อมต่อใหม่ผ่าน NetworkManager):**
+   ```bash
+   sudo nmcli dev wifi connect "NetworkS" password "185091100"
+   hostname -I   # ดู IP ของ Pi (ใช้แทน kms.local ได้กรณี mDNS ไม่ทำงาน)
+   ```
+2. **เชื่อมต่อจากโน๊ตบุ๊ค (ต่อ Wi-Fi `NetworkS` วงเดียวกัน) ด้วย PowerShell / Terminal:**
+   ```bash
+   ssh admin@kms.local
+   # พิมพ์ yes หากถามยืนยัน fingerprint แล้วกรอกรหัสผ่าน: adminkms
+   ```
+   *(หรือเปิดใน VS Code ผ่านส่วนเสริม **Remote - SSH** -> `ssh admin@kms.local` -> รหัส `adminkms` -> Open Folder `/home/admin/hardware-kms`)*
+
 ### 2.1 เตรียม Raspberry Pi 3 Model B+ (OS Lite 64-bit)
 
 ```bash
