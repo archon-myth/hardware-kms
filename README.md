@@ -1,0 +1,142 @@
+# Hardware-Presence KMS & Cryptographic Signing Appliance
+
+ระบบจำลอง **Hardware Security Module (HSM)** และ **Key Management Service (KMS)** บน **Raspberry Pi 3 Model B+ (ARM64, 1GB RAM)** ที่แยกกุญแจออกจาก App Server อย่างเด็ดขาด เก็บ Master Key ไว้เฉพาะใน **Volatile RAM (`unix.Mlock`)** และบังคับยืนยันตัวตนทางกายภาพ (Physical Presence) ผ่านปุ่มกด GPIO ก่อนอนุมัติคำสั่งที่มีความเสี่ยงสูง
+
+> **เอกสารทั้งหมดในโปรเจกต์มี 2 ไฟล์หลัก (ไม่ซ้ำซ้อน):**
+> 1. **`README.md` (ไฟล์นี้):** การตั้งค่าเครื่อง, การสร้าง Cert/Key, และวิธีรันใช้งานจริง **ทั้งกรณีไม่มีปุ่ม (`--mock-gpio=true`) และมีปุ่มจริง (`--mock-gpio=false`)**
+> 2. **[docs/DEVELOPMENT_AND_DEMO_GUIDE.md](./docs/DEVELOPMENT_AND_DEMO_GUIDE.md):** คู่มือพัฒนาสำหรับทีม (Interfaces, API Spec, Audit Schema, ผังวงจร GPIO) และสคริปต์สาธิตต่ออาจารย์ (4 Terminal + พิสูจน์ RAM/Swap)
+
+---
+
+## 1. โครงสร้างโปรเจกต์ (เขียนครบทั้ง 5 Layer แล้ว)
+
+```text
+hardware-kms/
+├── cmd/
+│   ├── kms-server/main.go       # ตัวเซิร์ฟเวอร์ KMS หลัก (ประกอบครบทั้ง 5 Layer)
+│   ├── mock-client/main.go      # โปรแกรมจำลอง App Server ยิง mTLS API ทดสอบ
+│   └── audit-verifier/main.go   # CLI ตรวจสอบความถูกต้องของ Audit Log ย้อนหลัง
+├── internal/
+│   ├── interfaces.go            # สัญญากลาง (CryptoEngine, HardwareGate, AuditLogger)
+│   ├── api/                     # Layer 1: mTLS Gateway, Nonce Cache, Rate Limiter
+│   ├── crypto/                  # Layer 2 & 3: mlock, Zeroize, 2-of-3 SSS, AES-GCM, Ed25519, HMAC
+│   ├── gpio/                    # Layer 4: mock.go (Terminal) และ pi.go (/dev/gpiochip0)
+│   └── audit/                   # Layer 5: Hash-Chained NDJSON Logger + Verifier
+├── scripts/gen_certs.sh         # สคริปต์ OpenSSL สร้าง Internal CA, Server Cert, Client Cert
+├── certs/                       # เก็บใบรับรอง (อยู่ใน .gitignore)
+├── logs/                        # เก็บ logs/audit.ndjson (อยู่ใน .gitignore)
+└── docs/                        # เอกสารสเปก PDF และ DEVELOPMENT_AND_DEMO_GUIDE.md
+```
+
+---
+
+## 2. การตั้งค่าเริ่มต้น (ทำครั้งเดียว)
+
+### 2.1 เตรียม Raspberry Pi 3 Model B+ (OS Lite 64-bit)
+
+```bash
+# 1. ปิด Swap ถาวร (ป้องกัน Kernel นำกุญแจใน RAM เขียนลง MicroSD)
+sudo swapoff -a
+sudo systemctl disable dphys-swapfile
+free -h   # ต้องเห็น Swap: 0B
+
+# 2. ติดตั้งเครื่องมือพื้นฐานและ Go (ARM64)
+sudo apt update && sudo apt install -y git jq openssl
+wget https://go.dev/dl/go1.23.6.linux-arm64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.23.6.linux-arm64.tar.gz
+echo 'export PATH=$PATH:/usr/local/go/bin:$HOME/go/bin' >> ~/.bashrc
+source ~/.bashrc
+
+# 3. Clone โปรเจกต์ และสร้าง Binary
+cd ~
+git clone git@github.com:archon-myth/hardware-kms.git
+cd ~/hardware-kms
+go test -v ./...
+go build -o kms-server ./cmd/kms-server
+go build -o mock-client ./cmd/mock-client
+go build -o audit-verifier ./cmd/audit-verifier
+```
+
+### 2.2 สร้างใบรับรอง mTLS และกุญแจตั้งต้น (ทำบน Pi)
+
+```bash
+# 1. สร้าง Internal CA, Server Cert (kms.local) และ Client Cert (app-server-01)
+bash scripts/gen_certs.sh
+
+# 2. สร้าง Master Key และแบ่งเป็น 2-of-3 Shamir Shares
+./kms-server --init-keys
+```
+> จดค่า **`KMS_KEY_HASH`**, **`Share 1`**, **`Share 2`**, **`Share 3`** เก็บไว้ใช้ตอนเปิดเซิร์ฟเวอร์และตอน Unseal
+
+*(หากต้องการยิง `mock-client` จากโน๊ตบุ๊ค ให้คัดลอกไฟล์ `certs/ca.crt`, `certs/client.crt`, `certs/client.key` จาก Pi มาไว้ในโฟลเดอร์ `certs/` บนโน๊ตบุ๊คด้วย)*
+
+---
+
+## 3. วิธีรันและใช้งาน (เลือกตามอุปกรณ์ที่มี)
+
+### กรณีที่ 1: ยังไม่มีปุ่มกด / ไม่มีบอร์ด Breadboard (`--mock-gpio=true`)
+
+เหมาะสำหรับทดสอบระบบทั้งหมด (mTLS, `mlock`, AES-GCM, Ed25519, Audit Log) โดยพิมพ์คีย์บอร์ดแทนการกดปุ่ม:
+
+**1) เปิด KMS Server (บน Pi หรือ Linux/WSL):**
+```bash
+KMS_KEY_HASH="<วาง_KMS_KEY_HASH>" ./kms-server --mock-gpio=true
+```
+- เมื่อมีคำขอ Critical (`decrypt` หรือ `sign`) เข้ามา หน้าจอจะขึ้นถามให้พิมพ์:
+  - `a` + Enter = **Approve** (อนุมัติ)
+  - `d` + Enter = **Deny** (ปฏิเสธ -> `403 Forbidden`)
+  - `p` + Enter = **Panic Zeroize** (ล้างกุญแจใน RAM ทันที -> `SEALED`)
+  - ไม่พิมพ์ภายใน 15 วินาที = **Timeout** (`403 Forbidden`)
+
+---
+
+### กรณีที่ 2: ต่อปุ่มกด + LED + Buzzer บน Raspberry Pi จริง (`--mock-gpio=false`)
+
+ต่อวงจรตามผังขาใน [docs/DEVELOPMENT_AND_DEMO_GUIDE.md](./docs/DEVELOPMENT_AND_DEMO_GUIDE.md) แล้วรันด้วย `sudo` (เพื่อให้เข้าถึง `/dev/gpiochip0` และ `mlock`):
+
+**1) เปิด KMS Server บน Raspberry Pi:**
+```bash
+sudo KMS_KEY_HASH="<วาง_KMS_KEY_HASH>" ./kms-server --mock-gpio=false
+```
+- เริ่มต้นเครื่องจะติด **LED แดง (`SEALED`)**
+- เมื่อ Unseal สำเร็จจะเปลี่ยนเป็น **LED เขียว (`READY`)**
+- เมื่อมีคำขอ Critical เข้ามา **LED เหลืองจะกะพริบ + Buzzer ดัง** 15 วินาที:
+  - กดปุ่ม **Approve (`GPIO 17`)** = อนุมัติคำขอ
+  - กดปุ่ม **Deny (`GPIO 27`)** = ปฏิเสธคำขอ
+  - กดปุ่ม **Deny ค้าง 5 วินาที** = **Panic Zeroize** ล้างกุญแจใน RAM ทันที
+
+---
+
+## 4. คำสั่งยิงทดสอบด้วย `mock-client` (รันบนโน๊ตบุ๊คหรืออีก Terminal)
+
+> หากทดสอบบนเครื่องเดียวกันให้ใส่ `--addr https://localhost:8443` หรือถ้ายิงจากโน๊ตบุ๊คเข้า Pi ให้ใช้ `--addr https://kms.local:8443`
+
+```bash
+# 1. เช็กสถานะเครื่อง (SEALED / READY)
+./mock-client --addr https://kms.local:8443 --action health
+
+# 2. ทดสอบยิงก่อน Unseal (ต้องโดน 409 Conflict)
+./mock-client --addr https://kms.local:8443 --action dek
+
+# 3. Unseal ด้วย 2-of-3 Key Shares (Share 1 + Share 3)
+./mock-client --addr https://kms.local:8443 --action unseal --shares "<Share_1>,<Share_3>"
+
+# 4. ขอสร้าง DEK (Routine Policy — ผ่านอัตโนมัติ ได้ encrypted_dek กลับมา)
+./mock-client --addr https://kms.local:8443 --action dek
+
+# 5. ขอ Decrypt DEK (Critical Policy — ต้องกด Approve ภายใน 15 วิ)
+./mock-client --addr https://kms.local:8443 --action decrypt --encrypted-dek "<encrypted_dek>" --context "tx=99182"
+
+# 6. ขอ Sign ข้อมูล (Critical Policy — ต้องกด Approve ภายใน 15 วิ)
+./mock-client --addr https://kms.local:8443 --action sign --payload "tx=99182&amt=5000" --context "approve-tx"
+
+# 7. ทดสอบ Replay Attack (ยิง Nonce เดิมซ้ำ — ครั้งที่ 2 ต้องโดน 403 Forbidden)
+./mock-client --addr https://kms.local:8443 --action replay
+```
+
+### ตรวจความถูกต้องของ Audit Log (Offline CLI Verifier)
+
+```bash
+./audit-verifier --file logs/audit.ndjson
+# หากต้องการตรวจ Ed25519 signature ด้วย ให้ใส่ --pubkey "<public_key_base64>"
+```

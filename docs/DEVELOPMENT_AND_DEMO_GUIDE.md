@@ -1,0 +1,191 @@
+# คู่มือพัฒนา โครงสร้างไฟล์ละเอียด และการสาธิต (Development & Demo Guide)
+
+เอกสารนี้รวม **หน้าที่ของทุกไฟล์ในโปรเจกต์**, **ความเข้าใจที่ถูกต้องเรื่อง Key 2-of-3 กับปุ่มกด**, **วิธีเปิด Terminal และคำสั่งรันจริงทั้งหมด**, และ **สคริปต์สาธิตต่ออาจารย์**
+
+---
+
+## 1. เคลียร์ความเข้าใจ: "Key 2-of-3" กับ "ปุ่มกด 2 ปุ่ม" คนละเรื่องกัน!
+
+| หัวข้อ | คืออะไร? | ใช้ทำอะไร? | วิธีใช้งาน |
+| :--- | :--- | :--- | :--- |
+| **Key 2-of-3** *(Shamir's Secret Sharing)* | **ข้อความ/รหัส Base64 จำนวน 3 ชุด** (`Share 1`, `Share 2`, `Share 3`) | ใช้สำหรับ **Unseal (ปลดล็อกเครื่องตอนเปิดใหม่)** เพื่อประกอบเป็น Master Key ใน RAM | ส่งผ่านคำสั่ง `./mock-client --action unseal --shares "<Share_1>,<Share_3>"` (ใช้ 2 ใน 3 ชุด) **ไม่ต้องกดปุ่มบนบอร์ด** |
+| **ปุ่มกด 2 ปุ่มบนบอร์ด** *(Physical Presence)* | **สวิตช์ฮาร์ดแวร์จริง** (`GPIO 17` = Approve, `GPIO 27` = Deny/Panic) | ใช้สำหรับ **อนุมัติ/ปฏิเสธคำสั่งเสี่ยงสูง** (`decrypt`, `sign`) หรือสั่งล้าง RAM ฉุกเฉิน | กดด้วยมือตอน LED เหลืองกะพริบ + Buzzer ดัง (หรือพิมพ์ `a`/`d`/`p` ในโหมด `--mock-gpio=true`) |
+
+---
+
+## 2. โครงสร้างโปรเจกต์และหน้าที่ของทุกไฟล์ (ทำอะไรได้บ้าง)
+
+| ไฟล์ / โฟลเดอร์ | หน้าที่และความสามารถ |
+| :--- | :--- |
+| **`internal/interfaces.go`** | สัญญากลาง (Go Interfaces) กำหนดเมธอดของ `CryptoEngine`, `HardwareGate`, `AuditLogger`, สถานะ `SEALED`/`READY` และโครงสร้าง `AuditRecord` |
+| **`internal/crypto/engine.go`** | **Layer 2 & 3:** State Machine (`SEALED`↔`READY`) แบบ Thread-safe (`sync.RWMutex`), `Zeroize()` เขียน `0x00` ทับกุญแจใน RAM + `runtime.KeepAlive()`, Unseal 2-of-3 Shamir (ผิด 3 ครั้งติดทำ Panic Zeroize), Envelope Encryption (`AES-256-GCM`), Digital Signing (`Ed25519`), และ Blind Indexing (`HMAC-SHA256`) |
+| **`internal/crypto/mlock_linux.go`** | ล็อกหน้าหน่วยความจำ RAM ของกุญแจด้วย `unix.Mlock` / `unix.Munlock` บน Linux/Raspberry Pi เพื่อป้องกัน Kernel ย้ายกุญแจลง Swap/MicroSD |
+| **`internal/crypto/mlock_other.go`** | ตัวช่วยสำหรับ `!linux` (Windows/macOS) เพื่อให้คอมไพล์และทดสอบบนโน๊ตบุ๊คได้โดยไม่ติด error |
+| **`internal/gpio/mock.go`** | **Layer 4 (ไม่มีบอร์ด):** จำลองปุ่มกดผ่าน Terminal (พิมพ์ `a` Approve, `d` Deny, `p` Panic) พร้อมแสดงสถานะ LED เหลือง/เขียว/แดง และ Buzzer |
+| **`internal/gpio/pi.go`** | **Layer 4 (บอร์ด Pi จริง):** คุม `/dev/gpiochip0` ด้วย `go-gpiocdev` (Debounce 50ms, Timeout 15 วิ, กด Deny ค้าง 5 วิสั่ง `OnPanicZeroize`, คุม LED 3 สีและ Buzzer) |
+| **`internal/gpio/pi_stub.go`** | Stub สำหรับ `!linux` เพื่อให้ `cmd/kms-server` คอมไพล์บน Windows/macOS ได้ |
+| **`internal/api/server.go`** | **Layer 1:** mTLS Server (`RequireAndVerifyClientCert`), ดึง `ClientID` จาก Client Cert, **Nonce Cache** กัน Replay Attack, **Rate Limiter** และ REST Endpoints ทั้ง 7 ตัว |
+| **`internal/audit/logger.go`** | **Layer 5:** บันทึก `logs/audit.ndjson` แบบ Append-only ผูกสายโซ่ `SHA256(H_{n-1} \| Timestamp \| ClientID \| Action \| Status)` พร้อมลายเซ็น Ed25519 และฟังก์ชัน `VerifyFile` |
+| **`cmd/kms-server/main.go`** | โปรแกรม Server หลัก เชื่อมทั้ง 5 Layer เข้าด้วยกัน รองรับ `--init-keys`, `--mock-gpio`, `--key-hash`, `--cert`, `--key`, `--ca`, `--audit-log` |
+| **`cmd/mock-client/main.go`** | โปรแกรมจำลอง App Server (ฝั่ง Client) ยิง mTLS API เข้าหา `kms-server` (`health`, `unseal`, `seal`, `dek`, `decrypt`, `sign`, `blind-index`, `replay`) |
+| **`cmd/audit-verifier/main.go`** | เครื่องมือ CLI ตรวจสอบความถูกต้องของ `logs/audit.ndjson` แบบ Offline (ตรวจ Hash Chain + Ed25519 Signature) |
+| **`scripts/gen_certs.sh`** | สคริปต์ OpenSSL สร้าง Internal CA (`ca.crt`), Server Cert (`server.crt` สำหรับ `kms.local`/`localhost`), และ Client Cert (`client.crt` สำหรับ `app-server-01`) |
+| **`internal/*/*_test.go`** | ชุด Unit Tests ทดสอบ Crypto Engine, Mock GPIO, Audit Tamper Detection และ API End-to-End |
+
+---
+
+## 3. สเปกอ้างอิงสำหรับทีม (GPIO, API, Audit Schema)
+
+### 3.1 ผังขา GPIO (3.3V Logic — Raspberry Pi 3 Model B+)
+- `GPIO 17` (Pin 11 + Pin 9 GND): ปุ่ม **Approve** (Pull-Up, Falling Edge, Debounce 50ms)
+- `GPIO 27` (Pin 13 + Pin 14 GND): ปุ่ม **Deny / Panic** (Pull-Up, Both Edges — กดสั้น = Deny, กดค้าง 5 วิ = Panic Zeroize)
+- `GPIO 22` (Pin 15 + Pin 20 GND): **LED เหลือง** (ต่อ R 220–330Ω) — กะพริบเมื่อรอ Approval
+- `GPIO 23` (Pin 16 + Pin 25 GND): **LED เขียว** (ต่อ R 220–330Ω) — ติดเมื่อ `READY`
+- `GPIO 24` (Pin 18 + Pin 30 GND): **LED แดง** (ต่อ R 220–330Ω) — ติดเมื่อ `SEALED` / Alert
+- `GPIO 25` (Pin 22 + Pin 34 GND): **Active Buzzer (3.3V)** — ส่งเสียงเตือนคำขอ Critical
+
+### 3.2 REST API Endpoints (mTLS `:8443`)
+- `GET /v1/health` -> ดูสถานะ (`SEALED` / `READY`)
+- `POST /v1/unseal` -> ส่ง `{"shares":["<b64>","<b64>"]}` (ผิด 3 ครั้ง -> Panic Zeroize)
+- `POST /v1/seal` -> สั่ง `Zeroize()` กลับเป็น `SEALED`
+- `POST /v1/keys/dek` (**Routine**) -> ส่ง `{"nonce":"..."}` ได้ `plaintext_dek`, `encrypted_dek`
+- `POST /v1/keys/decrypt` (**Critical**, รอปุ่ม 15 วิ) -> ส่ง `{"encrypted_dek":"...","context":"...","nonce":"..."}`
+- `POST /v1/sign` (**Critical**, รอปุ่ม 15 วิ) -> ส่ง `{"payload":"<b64>","context":"...","nonce":"..."}`
+- `POST /v1/blind-index` (**Routine**) -> ส่ง `{"value":"<b64>","nonce":"..."}`
+
+---
+
+## 4. Flow ตั้งแต่เปิดเครื่องจนจบ (เรียงตามลำดับเวลาจริง)
+
+### ขั้นที่ 1: เปิด Raspberry Pi และเตรียมโปรแกรม (ทำบน Pi ผ่าน SSH)
+
+1. เปิดเครื่อง Raspberry Pi (ต่อ Wi-Fi วงเดียวกับโน๊ตบุ๊ค) แล้วเปิด Terminal บนโน๊ตบุ๊คเชื่อม SSH เข้าไป:
+   ```bash
+   ssh admin@kms.local
+   ```
+2. ปิด Swap ถาวร (กันกุญแจหลุดลง SD Card) และดึงโค้ด + Build โปรแกรมทั้ง 3 ตัว:
+   ```bash
+   sudo swapoff -a
+   sudo systemctl disable dphys-swapfile
+   free -h                            # เช็กว่า Swap เป็น 0B
+
+   cd ~/hardware-kms                  # ถ้ายังไม่มีให้รัน: git clone git@github.com:archon-myth/hardware-kms.git && cd hardware-kms
+   git pull origin main
+   go test -v ./...                   # รัน Unit Test ยืนยันว่าผ่านหมด
+   go build -o kms-server ./cmd/kms-server
+   go build -o mock-client ./cmd/mock-client
+   go build -o audit-verifier ./cmd/audit-verifier
+   ```
+
+### ขั้นที่ 2: สร้าง Certs (mTLS) และสร้าง Key 2-of-3 (ทำครั้งเดียว)
+
+1. **บน Raspberry Pi** — สร้างใบรับรอง mTLS และสร้างชุดกุญแจ 2-of-3:
+   ```bash
+   bash scripts/gen_certs.sh          # สร้าง certs/ca.crt, server.crt, client.crt
+   ./kms-server --init-keys           # จดค่า KMS_KEY_HASH, Share 1, Share 2, Share 3 เก็บไว้
+   rm -f logs/audit.ndjson            # ล้าง Log เก่าให้ seq เริ่มที่ 1
+   ```
+2. **บนโน๊ตบุ๊ค (PowerShell)** — ก๊อปใบรับรองฝั่ง Client (`certs/`) มาไว้ในโน๊ตบุ๊ค:
+   ```powershell
+   cd A:\SUT-CPE29\OS\hardware-kms
+   scp -r admin@kms.local:~/hardware-kms/certs .
+   ```
+   *(หมายเหตุ: ถ้าโน๊ตบุ๊ค Windows ติด Application Control บล็อก `link.exe` ให้รัน `./mock-client` จาก **Terminal 3 ที่ SSH เข้า Pi** หรือใน **WSL** แทนได้ผลเหมือนกัน)*
+
+### ขั้นที่ 3: เปิด 4 หน้าต่าง Terminal เตรียมพร้อม
+
+เปิดหน้าต่าง Terminal แยกเป็น **4 ช่อง** วางเรียง 4 มุมจอ:
+
+| ช่อง | เครื่องที่รัน | คำสั่งที่พิมพ์เปิดค้างไว้ |
+| :--- | :---: | :--- |
+| **Terminal 1** | **Raspberry Pi** (SSH) | `cd ~/hardware-kms`<br>มีปุ่มจริง: `sudo KMS_KEY_HASH="<KMS_KEY_HASH>" ./kms-server --mock-gpio=false`<br>ไม่มีปุ่ม: `KMS_KEY_HASH="<KMS_KEY_HASH>" ./kms-server --mock-gpio=true` |
+| **Terminal 2** | **Raspberry Pi** (SSH) | `watch -n 1 'free -h \| grep -i swap; echo "---"; grep -E "VmRSS\|VmLck" /proc/$(pgrep kms-server)/status'` |
+| **Terminal 3** | **โน๊ตบุ๊ค** *(หรือ SSH Pi อีกช่อง)* | เตรียมรัน `./mock-client` ตามขั้นที่ 4 |
+| **Terminal 4** | **Raspberry Pi** (SSH) | `cd ~/hardware-kms && tail -f logs/audit.ndjson \| jq .` |
+
+*(ณ จุดนี้: Terminal 1 ขึ้น `state=SEALED`, Terminal 2 เห็น `Swap: 0B` และ `VmLck: 0 kB`, Terminal 4 ขึ้น `BOOT`, บนบอร์ด **LED แดงติด**)*
+
+---
+
+## 5. ขั้นที่ 4: ลำดับการยิงทดสอบและกดปุ่มใน Terminal 3 (อธิบายโดยละเอียด)
+
+> **ภาพรวม:** Terminal 3 (`mock-client`) ทำตัวเป็น **App Server** ที่ขอใช้กุญแจจาก Raspberry Pi (`kms-server`) ผ่านท่อ **mTLS** (ยืนยันตัวตนด้วย `client.crt` ก่อนเสมอ ถ้าไม่มีใบรับรอง Pi จะตัดทิ้งทันที)
+
+### 5.1 ลองยิงก่อน Unseal (`--action dek`)
+- **คำสั่งใน Terminal 3:**
+  ```bash
+  ./mock-client --addr https://kms.local:8443 --action dek
+  ```
+- **ทำไปเพื่อพิสูจน์อะไร:** พิสูจน์ระบบ **Sealed-on-Boot** ว่าตอนเปิดเครื่องใหม่บน Raspberry Pi ไม่มี Master Key เก็บไว้บน MicroSD Card เลย
+- **ผลลัพธ์:** `kms-server` ปฏิเสธทันทีด้วย **`HTTP 409 Conflict`** (`engine is sealed`)
+
+### 5.2 ปลดล็อกเครื่องด้วย Key 2-of-3 (`--action unseal`)
+- **คำสั่งใน Terminal 3:** *(เลือกส่ง 2 ใน 3 ชิ้น เช่น Share 1 + Share 3 จากขั้นที่ 2)*
+  ```bash
+  ./mock-client --addr https://kms.local:8443 --action unseal --shares "<Share_1>,<Share_3>"
+  ```
+- **เบื้องหลังเกิดอะไรขึ้น:**
+  1. `kms-server` ใช้ Shamir's Secret Sharing รวม `Share 1` + `Share 3` กลับเป็น **Master Key 256-bit**
+  2. นำ Master Key ไป Hash เทียบกับ `KMS_KEY_HASH` (ถ้าส่งผิด 3 ครั้งติดจะสั่ง Panic ล้าง RAM ทันที!)
+  3. เรียก **`unix.Mlock`** ล็อก Master Key, Pepper Key และ Ed25519 Key ไว้ใน **RAM เท่านั้น**
+- **สิ่งที่ชี้ให้อาจารย์ดู:**
+  - Terminal 3: **`HTTP 200 OK`** (`state: "READY"`)
+  - บนบอร์ด: ไฟแดงดับ -> **LED เขียวติด**
+  - **Terminal 2:** ค่า **`VmLck` เพิ่มขึ้นทันที** (พิสูจน์ว่าล็อก RAM จริง!)
+  - Terminal 4: ขึ้น Record `UNSEAL`
+
+### 5.3 ยิง Routine API — ขอ DEK (`--action dek`)
+- **คำสั่งใน Terminal 3:**
+  ```bash
+  ./mock-client --addr https://kms.local:8443 --action dek
+  ```
+- **ทำไมไม่ต้องกดปุ่ม (Routine Policy):** การสร้างกุญแจชั่วคราว (DEK) เพื่อเข้ารหัสข้อมูลขาเข้ามีความเสี่ยงต่ำ จึงอนุมัติอัตโนมัติภายใต้ Rate Limit เพื่อไม่ให้เกิดคอขวด
+- **ผลลัพธ์:** ได้ `plaintext_dek` และ `encrypted_dek` กลับมาทันที (**คัดลอก `<encrypted_dek>` เก็บไว้ใช้ในข้อ 5.4**)
+
+### 5.4 ยิง Critical API — Decrypt DEK + กดปุ่ม Approve (`--action decrypt`)
+- **คำสั่งใน Terminal 3:**
+  ```bash
+  ./mock-client --addr https://kms.local:8443 --action decrypt --encrypted-dek "<encrypted_dek>" --context "tx=99182"
+  ```
+- **ทำไมต้องกดปุ่ม (Critical Policy):** สมมติ App Server โดนแฮกเกอร์เจาะ (RCE / SQL Injection) แฮกเกอร์จะพยายามสั่งถอดรหัสข้อมูลทั้งฐานข้อมูล ระบบ KMS จึง **ไม่ยอมถอดให้ทันที**
+- **สิ่งที่เกิดขึ้นและการกระทำ:**
+  1. Terminal 3 จะ **ค้างรอ**
+  2. บนบอร์ด Pi **LED เหลืองกะพริบ + Buzzer ดัง** นับถอยหลัง 15 วินาที
+  3. **กดปุ่ม Approve (`GPIO 17`)** บนบอร์ด *(หรือพิมพ์ `a` + Enter ใน Terminal 1 ถ้าใช้ `--mock-gpio=true`)*
+- **ผลลัพธ์:** **LED เขียวกะพริบ**, Terminal 3 ได้ `plaintext_dek` (**`HTTP 200 OK`**), Terminal 4 ขึ้น `PHYSICAL_APPROVE`
+
+### 5.5 ยิง Critical API — Sign + กดปุ่ม Deny / ปล่อย Timeout (`--action sign`)
+- **คำสั่งใน Terminal 3:**
+  ```bash
+  ./mock-client --addr https://kms.local:8443 --action sign --payload "tx=99183" --context "test-deny"
+  ```
+- **สิ่งที่ทดสอบ:** จำลองว่าแฮกเกอร์แอบยิงคำสั่งเซ็นธุรกรรมโดยผู้ดูแลไม่อนุมัติ
+- **การกระทำ:** กดปุ่ม **Deny (`GPIO 27`)** *(หรือพิมพ์ `d` + Enter ใน Mock / ปล่อยรอครบ 15 วิ)*
+- **ผลลัพธ์:** บนบอร์ด **LED แดงติดเตือน**, Terminal 3 โดน **`HTTP 403 Forbidden`**, Terminal 4 ขึ้น `PHYSICAL_DENY` หรือ `TIMEOUT`
+
+### 5.6 ทดสอบ Replay Attack (`--action replay`)
+- **คำสั่งใน Terminal 3:**
+  ```bash
+  ./mock-client --addr https://kms.local:8443 --action replay
+  ```
+- **สิ่งที่เกิดขึ้น:** `mock-client` สร้าง `nonce` 1 ตัวแล้วยิงซ้ำ 2 ครั้งติดกัน (จำลองแฮกเกอร์ดักจับ Packet แล้วยิงซ้ำ)
+- **ผลลัพธ์:** ครั้งที่ 1 ผ่าน (`200 OK`), ครั้งที่ 2 โดน **`HTTP 403 Forbidden`** (`replay detected`) และบันทึก `AUTH_FAILED` ใน Terminal 4
+
+### 5.7 ทดสอบ Panic Zeroize & ดึงปลั๊กขโมยบอร์ด
+- **แบบ A (ปุ่ม Panic):** กดปุ่ม **Deny (`GPIO 27`) ค้าง 5 วินาที** *(หรือพิมพ์ `p` + Enter ใน Mock)* -> โค้ดเรียก `Zeroize()` เขียน `0x00` ทับ Master Key ใน RAM ทันที, Terminal 2 ค่า `VmLck` ลดลง, บอร์ดกลับเป็น **LED แดง (`SEALED`)**
+- **แบบ B (ดึงปลั๊กขโมยบอร์ด):** Unseal ให้ไฟเขียวติดแล้ว **ดึงปลั๊กไฟ Raspberry Pi ออก** -> เสียบใหม่ -> เปิด `kms-server` เครื่องจะกลับมาเป็น `SEALED` เสมอ (ไม่มีกุญแจเหลือบน MicroSD Card)
+
+---
+
+## 6. ขั้นที่ 5: ปิดท้ายด้วยการตรวจ Audit Log (ทำใน Terminal 4)
+
+1. กด `Ctrl+C` ใน **Terminal 4** เพื่อหยุด `tail -f` แล้วรัน:
+   ```bash
+   ./audit-verifier --file logs/audit.ndjson
+   # ผล: [OK] Verified ... records in logs/audit.ndjson. Hash chain is intact.
+   ```
+2. ลองเปิด `logs/audit.ndjson` แก้ตัวอักษรแค่ 1 ตัว (`nano logs/audit.ndjson`) แล้วรันซ้ำ:
+   ```bash
+   ./audit-verifier --file logs/audit.ndjson
+   # ผล: [FAIL] Tampering or corruption detected... (ชี้บรรทัดที่ถูกแก้ทันที)
+   ```
