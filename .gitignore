@@ -1,6 +1,12 @@
-kms-server
-audit-verifier
-mock-client
+/kms-server
+/audit-verifier
+/mock-client
+*.exe
+*.test
+*.out
 certs/*.key
 certs/*.pem
+certs/*.crt
+certs/*.csr
+certs/*.srl
 logs/*.ndjson
