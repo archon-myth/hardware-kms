@@ -194,7 +194,7 @@
 ### 5.7 ทดสอบการโจมตี (Replay Attack, No-Cert mTLS Fail, และ Unseal ผิด 3 ครั้ง)
 - **`REPLAY ATTACK`:** ยิงคำขอเดิมด้วย `nonce` เดียวกัน **2 ครั้งติดกัน** -> รอบ 1 ผ่าน (`200 OK`), รอบ 2 โดนบล็อก **`403 Forbidden (replay detected)`**, บันทึก `AUTH_FAILED`
 - **`NO CERT (mTLS FAIL)`:** ยิง API โดยไม่แนบ `client.crt` -> ถูกตัดทิ้งตั้งแต่ระดับ **TLS Handshake** (`tls: certificate required`)
-- **`UNSEAL ผิด 3 ครั้ง (PANIC)`:** *(กด `SEAL & ZEROIZE RAM` ให้เครื่องอยู่ในสถานะ `SEALED` ก่อน)* แล้วกดปุ่มนี้ -> รอบที่ 3 ระบบสั่ง **`ErrPanicZeroized`** ทันที
+- **`UNSEAL ผิด 3 ครั้ง (PANIC)`:** ต้องกด **`SEAL & ZEROIZE RAM`** ให้เครื่องอยู่ในสถานะ `SEALED` ก่อน แล้วค่อยกดปุ่มนี้ -> รอบที่ 3 จะเห็น **`panic zeroization triggered`** ทันที *(หมายเหตุ: หากกดตอนเครื่องยัง `READY` อยู่ จะได้ `HTTP 409 engine is already unsealed`)*
 
 ### 5.8 ทดสอบ Panic Zeroize & ดึงปลั๊กขโมยบอร์ด (Physical Theft)
 - **แบบ A (ปุ่ม Panic — ล้าง RAM ทันที):**
