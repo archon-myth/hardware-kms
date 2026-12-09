@@ -167,21 +167,28 @@
   ```bash
   ./mock-client --addr https://kms.local:8443 --action sign --payload "tx=99183" --context "test-deny"
   ```
-- **สิ่งที่ทดสอบ:** จำลองว่าแฮกเกอร์แอบยิงคำสั่งเซ็นธุรกรรมโดยผู้ดูแลไม่อนุมัติ
-- **การกระทำ:** กดปุ่ม **Deny (`GPIO 27`)** *(หรือพิมพ์ `d` + Enter ใน Mock / ปล่อยรอครบ 15 วิ)*
-- **ผลลัพธ์:** บนบอร์ด **LED แดงติดเตือน**, Terminal 3 โดน **`HTTP 403 Forbidden`**, Terminal 4 ขึ้น `PHYSICAL_DENY` หรือ `TIMEOUT`
+- **Sign คืออะไร & ทำไมต้องทดสอบ:** KMS ใช้ **Ed25519 Private Key** ใน RAM เซ็นรับรองธุรกรรม (เช่น `--payload "tx=99183"`) เพื่อยืนยันว่าออกจากระบบจริง ขั้นนี้จำลองว่า **App Server โดนแฮก** แล้วแฮกเกอร์แอบส่งคำสั่งเซ็นธุรกรรมโดยผู้ดูแลไม่อนุมัติ
+- **การกระทำ:** กดปุ่ม **Deny (`GPIO 27`)** *(หรือพิมพ์ `d` + Enter ใน Mock / ปล่อยรอครบ 15 วิ ให้ Timeout)*
+- **ผลลัพธ์:** บนบอร์ด **LED แดงติดเตือน**, Terminal 3 โดน **`HTTP 403 Forbidden`** (แฮกเกอร์ไม่ได้ลายเซ็นไป), Terminal 4 ขึ้น `PHYSICAL_DENY` หรือ `TIMEOUT`
 
 ### 5.6 ทดสอบ Replay Attack (`--action replay`)
 - **คำสั่งใน Terminal 3:**
   ```bash
   ./mock-client --addr https://kms.local:8443 --action replay
   ```
-- **สิ่งที่เกิดขึ้น:** `mock-client` สร้าง `nonce` 1 ตัวแล้วยิงซ้ำ 2 ครั้งติดกัน (จำลองแฮกเกอร์ดักจับ Packet แล้วยิงซ้ำ)
-- **ผลลัพธ์:** ครั้งที่ 1 ผ่าน (`200 OK`), ครั้งที่ 2 โดน **`HTTP 403 Forbidden`** (`replay detected`) และบันทึก `AUTH_FAILED` ใน Terminal 4
+- **Replay Attack & Nonce คืออะไร:**
+  - **Replay Attack** คือแฮกเกอร์ดักจับ Packet ที่ถูกต้องแล้วส่งซ้ำเพื่อให้ระบบทำรายการเดิมซ้ำ
+  - ทุกคำขอจึงต้องแนบ **`nonce`** (*Number used ONCE* — เลขสุ่ม 128-bit ใช้ครั้งเดียว) โดย `nonceCache` ใน `internal/api/server.go` จะจำค่า `nonce` ที่เคยใช้แล้ว (TTL 5 นาที)
+- **สิ่งที่เกิดขึ้นและผลลัพธ์:** `mock-client` ยิงคำขอเดิมด้วย `nonce` เดียวกัน **2 ครั้งติดกัน** -> ครั้งที่ 1 ผ่าน (**`200 OK`**), ครั้งที่ 2 โดนบล็อกทันทีด้วย **`HTTP 403 Forbidden`** (`replay detected`), ไฟ LED แดงกะพริบ Alert, และบันทึก `AUTH_FAILED` ใน Terminal 4
 
-### 5.7 ทดสอบ Panic Zeroize & ดึงปลั๊กขโมยบอร์ด
-- **แบบ A (ปุ่ม Panic):** กดปุ่ม **Deny (`GPIO 27`) ค้าง 5 วินาที** *(หรือพิมพ์ `p` + Enter ใน Mock)* -> โค้ดเรียก `Zeroize()` เขียน `0x00` ทับ Master Key ใน RAM ทันที, Terminal 2 ค่า `VmLck` ลดลง, บอร์ดกลับเป็น **LED แดง (`SEALED`)**
-- **แบบ B (ดึงปลั๊กขโมยบอร์ด):** Unseal ให้ไฟเขียวติดแล้ว **ดึงปลั๊กไฟ Raspberry Pi ออก** -> เสียบใหม่ -> เปิด `kms-server` เครื่องจะกลับมาเป็น `SEALED` เสมอ (ไม่มีกุญแจเหลือบน MicroSD Card)
+### 5.7 ทดสอบ Panic Zeroize & ดึงปลั๊กขโมยบอร์ด (Physical Theft)
+- **แบบ A (ปุ่ม Panic — ล้าง RAM ทันที):**
+  - กดปุ่ม **Deny (`GPIO 27`) ค้าง 5 วินาที** *(หรือพิมพ์ `p` + Enter ใน Mock)*
+  - **เบื้องหลัง:** `PiHardwareGate` เรียก `OnPanicZeroize` -> `Engine.Zeroize()` วนเขียน `0x00` ทับทุก Byte ของ `masterKey`, `pepperKey`, `signingKey` ใน RAM พร้อม `runtime.KeepAlive()` (กัน Compiler ลบโค้ดทิ้ง) และเรียก `unix.Munlock()`
+  - **ผลลัพธ์:** Terminal 1 แจ้งล้าง RAM, Terminal 2 ค่า `VmLck` ลดลง, บอร์ดกลับเป็น **LED แดง (`SEALED`)**
+- **แบบ B (ดึงปลั๊กขโมยบอร์ด):**
+  - Unseal ใหม่ให้ไฟเขียวติดแล้ว **ดึงปลั๊กไฟ Raspberry Pi ออกต่อหน้าอาจารย์** -> เสียบไฟเปิดใหม่
+  - **ผลลัพธ์:** เครื่องจะบูตกลับมาเป็น **`SEALED`** เสมอ เพราะปิด Swap (`swapoff -a`) และไม่เคยเขียนกุญแจลง MicroSD Card กุญแจใน Volatile RAM จึงสูญหายถาวรเมื่อไฟดับ
 
 ---
 
