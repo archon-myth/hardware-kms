@@ -179,26 +179,24 @@
   3. **กดปุ่ม Approve (`GPIO 17`)** บนบอร์ด *(หรือพิมพ์ `a` + Enter ใน Terminal 1 ถ้าใช้ `--mock-gpio=true`)*
 - **ผลลัพธ์:** **LED เขียวกะพริบ**, Terminal 3 ได้ `plaintext_dek` (**`HTTP 200 OK`**), Terminal 4 ขึ้น `PHYSICAL_APPROVE`
 
-### 5.5 ยิง Critical API — Sign + กดปุ่ม Deny / ปล่อย Timeout (`--action sign`)
-- **คำสั่งใน Terminal 3:**
-  ```bash
-  ./mock-client --addr https://kms.local:8443 --action sign --payload "tx=99183" --context "test-deny"
-  ```
-- **Sign คืออะไร & ทำไมต้องทดสอบ:** KMS ใช้ **Ed25519 Private Key** ใน RAM เซ็นรับรองธุรกรรม (เช่น `--payload "tx=99183"`) เพื่อยืนยันว่าออกจากระบบจริง ขั้นนี้จำลองว่า **App Server โดนแฮก** แล้วแฮกเกอร์แอบส่งคำสั่งเซ็นธุรกรรมโดยผู้ดูแลไม่อนุมัติ
-- **การกระทำ:** กดปุ่ม **Deny (`GPIO 27`)** *(หรือพิมพ์ `d` + Enter ใน Mock / ปล่อยรอครบ 15 วิ ให้ Timeout)*
-- **ผลลัพธ์:** บนบอร์ด **LED แดงติดเตือน**, Terminal 3 โดน **`HTTP 403 Forbidden`** (แฮกเกอร์ไม่ได้ลายเซ็นไป), Terminal 4 ขึ้น `PHYSICAL_DENY` หรือ `TIMEOUT`
+### 5.5 ยิง Critical API — Sign + Verify Signature + กดปุ่ม Deny / ปล่อย Timeout
+- **บน Web UI (`STEP 3`):**
+  1. กด **`SIGN`** -> กด Approve (`GPIO 17` / `a`) -> ได้ลายเซ็นกลับมา แล้วกด **`VERIFY`** จะขึ้นสีเขียว **`VALID SIGNATURE!`**
+  2. **พิสูจน์การป้องกันปลอมแปลง:** ลองแก้ตัวเลขในช่อง Payload จาก `50000` เป็น `90000` แล้วกด **`VERIFY`** อีกรอบ -> จะขึ้นสีแดง **`INVALID SIGNATURE!`** ทันที
+  3. **ทดสอบ Deny / Timeout:** กด **`SIGN`** อีกรอบแล้วกดปุ่ม **Deny (`GPIO 27`)** *(หรือพิมพ์ `d` / รอ 15 วิ)* -> โดน **`HTTP 403 Forbidden`**, ไฟแดงติด, Audit Ledger ขึ้น `PHYSICAL_DENY` / `TIMEOUT`
+- **แบบคำสั่ง CLI:** `./mock-client --addr https://localhost:8443 --action sign --payload "tx=99183" --context "test-deny"`
 
-### 5.6 ทดสอบ Replay Attack (`--action replay`)
-- **คำสั่งใน Terminal 3:**
-  ```bash
-  ./mock-client --addr https://kms.local:8443 --action replay
-  ```
-- **Replay Attack & Nonce คืออะไร:**
-  - **Replay Attack** คือแฮกเกอร์ดักจับ Packet ที่ถูกต้องแล้วส่งซ้ำเพื่อให้ระบบทำรายการเดิมซ้ำ
-  - ทุกคำขอจึงต้องแนบ **`nonce`** (*Number used ONCE* — เลขสุ่ม 128-bit ใช้ครั้งเดียว) โดย `nonceCache` ใน `internal/api/server.go` จะจำค่า `nonce` ที่เคยใช้แล้ว (TTL 5 นาที)
-- **สิ่งที่เกิดขึ้นและผลลัพธ์:** `mock-client` ยิงคำขอเดิมด้วย `nonce` เดียวกัน **2 ครั้งติดกัน** -> ครั้งที่ 1 ผ่าน (**`200 OK`**), ครั้งที่ 2 โดนบล็อกทันทีด้วย **`HTTP 403 Forbidden`** (`replay detected`), ไฟ LED แดงกะพริบ Alert, และบันทึก `AUTH_FAILED` ใน Terminal 4
+### 5.6 ทดสอบ Blind Index & ค้นหา Mock Encrypted DB
+- **บน Web UI (`STEP 3`):**
+  1. กรอกเลขบัตร + ข้อมูลลับ (เช่น `1100200300401` / `สมชาย ยอด 50,000 บาท`) แล้วกด **`SAVE TO MOCK DB`** -> ระบบจะเก็บเฉพาะ **Blind Index (HMAC-SHA256)** + **Ciphertext** (ไม่มี Plaintext เก็บใน DB เลย!)
+  2. กด **`SEARCH DB BY BLIND INDEX`** -> ระบบจะค้นหาแถวที่ตรงกันเจอโดยไม่ต้องถอดรหัสทั้งตาราง และส่ง `Encrypted DEK` + `Ciphertext` ไปช่อง 2 ให้กด **`ถอดรหัส`** อ่านข้อความจริงได้ทันที
 
-### 5.7 ทดสอบ Panic Zeroize & ดึงปลั๊กขโมยบอร์ด (Physical Theft)
+### 5.7 ทดสอบการโจมตี (Replay Attack, No-Cert mTLS Fail, และ Unseal ผิด 3 ครั้ง)
+- **`REPLAY ATTACK`:** ยิงคำขอเดิมด้วย `nonce` เดียวกัน **2 ครั้งติดกัน** -> รอบ 1 ผ่าน (`200 OK`), รอบ 2 โดนบล็อก **`403 Forbidden (replay detected)`**, บันทึก `AUTH_FAILED`
+- **`NO CERT (mTLS FAIL)`:** ยิง API โดยไม่แนบ `client.crt` -> ถูกตัดทิ้งตั้งแต่ระดับ **TLS Handshake** (`tls: certificate required`)
+- **`UNSEAL ผิด 3 ครั้ง (PANIC)`:** *(กด `SEAL & ZEROIZE RAM` ให้เครื่องอยู่ในสถานะ `SEALED` ก่อน)* แล้วกดปุ่มนี้ -> รอบที่ 3 ระบบสั่ง **`ErrPanicZeroized`** ทันที
+
+### 5.8 ทดสอบ Panic Zeroize & ดึงปลั๊กขโมยบอร์ด (Physical Theft)
 - **แบบ A (ปุ่ม Panic — ล้าง RAM ทันที):**
   - กดปุ่ม **Deny (`GPIO 27`) ค้าง 5 วินาที** *(หรือพิมพ์ `p` + Enter ใน Mock)*
   - **เบื้องหลัง:** `PiHardwareGate` เรียก `OnPanicZeroize` -> `Engine.Zeroize()` วนเขียน `0x00` ทับทุก Byte ของ `masterKey`, `pepperKey`, `signingKey` ใน RAM พร้อม `runtime.KeepAlive()` (กัน Compiler ลบโค้ดทิ้ง) และเรียก `unix.Munlock()`

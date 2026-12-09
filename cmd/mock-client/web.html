@@ -192,25 +192,30 @@
 
       <!-- Panel 3 -->
       <div class="card">
-        <h2><span>3. เซ็นรับรอง / Hash / ทดสอบโจมตี</span><span class="step-tag">STEP 3</span></h2>
+        <h2><span>3. เซ็นรับรอง / ค้นหา DB / ทดสอบโจมตี</span><span class="step-tag">STEP 3</span></h2>
         <div>
-          <label>ข้อมูลสำหรับเซ็นลายมือชื่อ Ed25519 (ต้องกดปุ่ม PI)</label>
+          <label>1) Ed25519 Sign &amp; Verify (กด SIGN -> ลองแก้ตัวเลข -> กด VERIFY)</label>
           <div class="row">
             <input id="signPayload" value="tx=99182&amp;amount=50000" style="flex:1" />
             <button class="warn" onclick="doSign()">SIGN</button>
+            <button onclick="doVerifySign()">VERIFY</button>
           </div>
-          <div class="result-box" id="signResult" style="margin-top:6px">ผลลัพธ์ Signature จะแสดงที่นี่...</div>
+          <div class="result-box" id="signResult" style="margin-top:6px">ผลลัพธ์ Signature / Verify จะแสดงที่นี่...</div>
         </div>
         <div>
-          <label>ข้อมูลสำหรับสร้าง Blind Index (HMAC-SHA256)</label>
+          <label>2) Blind Index &amp; Encrypted DB Search (ค้นหาโดยไม่ถอดรหัสทั้งตาราง)</label>
+          <div class="row" style="margin-bottom:6px">
+            <input id="dbID" value="1100200300401" placeholder="เลขบัตร / คีย์ค้นหา" style="flex:1" />
+            <input id="dbNote" value="สมชาย ยอด 50,000 บาท" placeholder="ข้อมูลลับ" style="flex:1" />
+          </div>
           <div class="row">
-            <input id="blindVal" value="1100200300401" style="flex:1" />
-            <button onclick="doBlindIndex()">HASH INDEX</button>
+            <button onclick="doDBSave()">SAVE TO MOCK DB</button>
+            <button onclick="doDBSearch()">SEARCH DB BY BLIND INDEX</button>
           </div>
-          <div class="result-box" id="blindResult" style="margin-top:6px">ผลลัพธ์ HMAC Index จะแสดงที่นี่...</div>
+          <div class="result-box" id="blindResult" style="margin-top:6px">ผลลัพธ์ Mock Encrypted DB จะแสดงที่นี่...</div>
         </div>
         <div>
-          <label>ทดสอบการโจมตี (Security &amp; Threat Model Tests)</label>
+          <label>3) ทดสอบการโจมตี (UNSEAL ผิด 3 ครั้ง ให้กด SEAL ก่อน)</label>
           <div class="row">
             <button class="danger" onclick="doReplay()">REPLAY ATTACK</button>
             <button class="danger" onclick="doNoCert()">NO CERT (mTLS FAIL)</button>
@@ -412,21 +417,63 @@
       await refreshAll(true);
     }
 
+    let lastSignature = '';
+    let lastPublicKey = '';
+
     async function doSign() {
       logLine('กำลังส่งคำขอ Sign... รอกดปุ่ม Approve/Deny บน Pi...', 'warn-txt');
       const r = await apiCall('/api/sign', { payload: document.getElementById('signPayload').value }, true);
       if (r.ok) {
-        setBox('signResult', 'Signature: ' + r.data.signature, true);
+        lastSignature = r.data.signature;
+        lastPublicKey = r.data.public_key;
+        setBox('signResult', 'SIGNED! ลองกด VERIFY (หรือแอบแก้ตัวเลขแล้วกด VERIFY): ' + r.data.signature, true);
       } else {
         setBox('signResult', 'DENIED / ERROR: ' + (r.data.error || 'failed'), false);
       }
       await refreshAll(true);
     }
 
-    async function doBlindIndex() {
-      const r = await apiCall('/api/blind-index', { value: document.getElementById('blindVal').value });
+    async function doVerifySign() {
+      if (!lastSignature || !lastPublicKey) {
+        setBox('signResult', 'กรุณากด SIGN เพื่อสร้างลายเซ็นก่อนครับ', false);
+        return;
+      }
+      const r = await apiCall('/api/verify-sign', {
+        payload: document.getElementById('signPayload').value,
+        signature: lastSignature,
+        public_key: lastPublicKey
+      });
+      if (r.ok && r.data.valid) {
+        setBox('signResult', 'VALID SIGNATURE! ข้อมูลตรงกับลายเซ็นจาก KMS 100%', true);
+      } else {
+        setBox('signResult', 'INVALID SIGNATURE! ข้อมูลถูกแก้ไขหรือปลอมแปลง!', false);
+      }
+    }
+
+    async function doDBSave() {
+      const r = await apiCall('/api/db-save', {
+        id_number: document.getElementById('dbID').value.trim(),
+        secret_note: document.getElementById('dbNote').value
+      });
       if (r.ok) {
-        setBox('blindResult', 'HMAC Index: ' + r.data.index, true);
+        setBox('blindResult', `Saved Row #${r.data.row.id} (รวม ${r.data.total_rows} แถว) | เก็บเฉพาะ BlindIndex: ${r.data.row.blind_index.slice(0, 16)}... + Ciphertext (ไม่มี Plaintext!)`, true);
+      } else {
+        setBox('blindResult', 'ERROR: ' + (r.data.error || 'failed'), false);
+      }
+      await refreshAll(true);
+    }
+
+    async function doDBSearch() {
+      const r = await apiCall('/api/db-search', {
+        id_number: document.getElementById('dbID').value.trim()
+      });
+      if (r.ok && r.data.found) {
+        const m = r.data.matches[0];
+        document.getElementById('encDEK').value = m.encrypted_dek;
+        document.getElementById('cipherText').value = m.ciphertext;
+        setBox('blindResult', `FOUND Row #${m.id} จาก ${r.data.total_rows} แถว! (ส่ง Encrypted DEK + Ciphertext ไปช่อง 2 แล้ว กด "ถอดรหัส" เพื่ออ่านได้เลย)`, true);
+      } else if (r.ok) {
+        setBox('blindResult', `NOT FOUND ใน ${r.data.total_rows} แถว (Index: ${(r.data.search_index || '').slice(0, 16)}...)`, false);
       } else {
         setBox('blindResult', 'ERROR: ' + (r.data.error || 'failed'), false);
       }

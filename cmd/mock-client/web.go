@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"crypto/tls"
 	"embed"
 	"encoding/base64"
@@ -9,14 +10,24 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
+
+type mockDBRow struct {
+	ID           int    `json:"id"`
+	BlindIndex   string `json:"blind_index"`
+	EncryptedDEK string `json:"encrypted_dek"`
+	Ciphertext   string `json:"ciphertext"`
+}
 
 //go:embed web.html
 var webFS embed.FS
 
 func runWebUI(kmsClient *http.Client, kmsBase, listenAddr string) {
 	mux := http.NewServeMux()
+	var dbMu sync.Mutex
+	var mockDB []mockDBRow
 
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) {
 		data, err := webFS.ReadFile("web.html")
@@ -235,6 +246,147 @@ func runWebUI(kmsClient *http.Client, kmsBase, listenAddr string) {
 		}
 		writeWebJSON(w, http.StatusOK, map[string]any{
 			"attempts": attempts,
+		})
+	})
+
+	mux.HandleFunc("POST /api/verify-sign", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Payload   string `json:"payload"`
+			Signature string `json:"signature"`
+			PublicKey string `json:"public_key"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeWebJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+			return
+		}
+		pub, err1 := base64.StdEncoding.DecodeString(strings.TrimSpace(req.PublicKey))
+		sig, err2 := base64.StdEncoding.DecodeString(strings.TrimSpace(req.Signature))
+		if err1 != nil || err2 != nil || len(pub) != ed25519.PublicKeySize {
+			writeWebJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid base64 public_key or signature"})
+			return
+		}
+		valid := ed25519.Verify(ed25519.PublicKey(pub), []byte(req.Payload), sig)
+		writeWebJSON(w, http.StatusOK, map[string]any{
+			"valid": valid,
+		})
+	})
+
+	mux.HandleFunc("POST /api/db-save", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			IDNumber   string `json:"id_number"`
+			SecretNote string `json:"secret_note"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.IDNumber == "" || req.SecretNote == "" {
+			writeWebJSON(w, http.StatusBadRequest, map[string]string{"error": "id_number and secret_note are required"})
+			return
+		}
+
+		// 1. Compute Blind Index via KMS
+		st1, b1, err := postJSONRaw(kmsClient, kmsBase+"/v1/blind-index", map[string]any{
+			"value": base64.StdEncoding.EncodeToString([]byte(req.IDNumber)),
+			"nonce": newNonce(),
+		})
+		if err != nil {
+			writeWebJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		if st1 != http.StatusOK {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(st1)
+			_, _ = w.Write(b1)
+			return
+		}
+		var idxResp struct {
+			Index string `json:"index"`
+		}
+		_ = json.Unmarshal(b1, &idxResp)
+
+		// 2. Request DEK & encrypt secret_note locally (AES-256-GCM)
+		st2, b2, err := postJSONRaw(kmsClient, kmsBase+"/v1/keys/dek", map[string]any{"nonce": newNonce()})
+		if err != nil {
+			writeWebJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		if st2 != http.StatusOK {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(st2)
+			_, _ = w.Write(b2)
+			return
+		}
+		var dekResp struct {
+			PlaintextDEK string `json:"plaintext_dek"`
+			EncryptedDEK string `json:"encrypted_dek"`
+		}
+		_ = json.Unmarshal(b2, &dekResp)
+		dekBytes, _ := base64.StdEncoding.DecodeString(dekResp.PlaintextDEK)
+		ct, err := encryptLocalAESGCM(dekBytes, []byte(req.SecretNote))
+		for i := range dekBytes {
+			dekBytes[i] = 0
+		}
+		if err != nil {
+			writeWebJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+
+		dbMu.Lock()
+		row := mockDBRow{
+			ID:           len(mockDB) + 1,
+			BlindIndex:   idxResp.Index,
+			EncryptedDEK: dekResp.EncryptedDEK,
+			Ciphertext:   base64.StdEncoding.EncodeToString(ct),
+		}
+		mockDB = append(mockDB, row)
+		total := len(mockDB)
+		dbMu.Unlock()
+
+		writeWebJSON(w, http.StatusOK, map[string]any{
+			"row":        row,
+			"total_rows": total,
+		})
+	})
+
+	mux.HandleFunc("POST /api/db-search", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			IDNumber string `json:"id_number"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.IDNumber == "" {
+			writeWebJSON(w, http.StatusBadRequest, map[string]string{"error": "id_number is required"})
+			return
+		}
+		st, body, err := postJSONRaw(kmsClient, kmsBase+"/v1/blind-index", map[string]any{
+			"value": base64.StdEncoding.EncodeToString([]byte(req.IDNumber)),
+			"nonce": newNonce(),
+		})
+		if err != nil {
+			writeWebJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		if st != http.StatusOK {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(st)
+			_, _ = w.Write(body)
+			return
+		}
+		var idxResp struct {
+			Index string `json:"index"`
+		}
+		_ = json.Unmarshal(body, &idxResp)
+
+		dbMu.Lock()
+		var matches []mockDBRow
+		for _, row := range mockDB {
+			if row.BlindIndex == idxResp.Index {
+				matches = append(matches, row)
+			}
+		}
+		total := len(mockDB)
+		dbMu.Unlock()
+
+		writeWebJSON(w, http.StatusOK, map[string]any{
+			"found":        len(matches) > 0,
+			"search_index": idxResp.Index,
+			"matches":      matches,
+			"total_rows":   total,
 		})
 	})
 
