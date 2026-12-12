@@ -1002,8 +1002,7 @@
     <!-- Navigation Tabs -->
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" role="tab" data-tab="tab-unseal" onclick="switchTab('tab-unseal', this)">1. ปลดล็อกระบบ (2-of-3 Unseal)</button>
-      <button class="tab-btn" role="tab" data-tab="tab-crypto" onclick="switchTab('tab-crypto', this)">2. ทดสอบเข้ารหัส / ถอดรหัส (DEK Lab)</button>
-      <button class="tab-btn" role="tab" data-tab="tab-security" onclick="switchTab('tab-security', this)">3. ทดสอบความปลอดภัย (Security Lab)</button>
+      <button class="tab-btn" role="tab" data-tab="tab-security" onclick="switchTab('tab-security', this)">2. ทดสอบความปลอดภัย (Security Lab)</button>
     </nav>
 
     <!-- TAB 1: Unseal / Seal -->
@@ -1054,57 +1053,6 @@
             <label>Active Ed25519 Public Key</label>
             <div id="pubKeyBox" class="result-box mono">ยังไม่มีกุญแจใน RAM (กรุณา Unseal ก่อน)</div>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: Envelope Encryption -->
-    <section id="tab-crypto" class="tab-panel">
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">เข้ารหัสข้อความ (Envelope Encryption)</h2>
-              <p class="card-desc">ขอสุ่ม DEK จาก KMS แล้วเข้ารหัสข้อมูลฝั่ง App Server ด้วย AES-256-GCM จากนั้นลบ DEK ออกจาก RAM</p>
-            </div>
-            <span class="policy-pill routine">Routine · Auto</span>
-          </div>
-
-          <div class="field">
-            <label for="plainMsg">ข้อมูลเวชระเบียน / ข้อความลับที่ต้องการเข้ารหัส</label>
-            <input id="plainMsg" placeholder="เช่น ผู้ป่วย HN-6900142 นายสมชาย ใจดี · แพ้ยา Penicillin · วินิจฉัยความดันโลหิตสูง" />
-          </div>
-
-          <div class="btn-row">
-            <button class="btn-accent" onclick="doEncryptMsg()">ขอ DEK และเข้ารหัสข้อความ</button>
-          </div>
-
-          <div id="encryptResult" class="result-box">ค่า Encrypted DEK และ Ciphertext จะถูกส่งต่อไปช่องถอดรหัสให้อัตโนมัติ</div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">ถอดรหัสข้อความ (Unwrap DEK)</h2>
-              <p class="card-desc">ส่ง Encrypted DEK กลับไปให้ Raspberry Pi ช่วยแกะคืน — บังคับกดปุ่มยืนยันบนบอร์ดภายใน 15 วินาที</p>
-            </div>
-            <span class="policy-pill critical">Critical · GPIO</span>
-          </div>
-
-          <div class="field">
-            <label for="encDEK">Encrypted DEK (Base64)</label>
-            <input id="encDEK" class="mono" placeholder="อัปเดตอัตโนมัติหลังเข้ารหัส หรือวางค่าที่นี่..." />
-          </div>
-          <div class="field">
-            <label for="cipherText">Ciphertext (Base64)</label>
-            <input id="cipherText" class="mono" placeholder="อัปเดตอัตโนมัติหลังเข้ารหัส หรือวางค่าที่นี่..." />
-          </div>
-
-          <div class="btn-row">
-            <button class="btn-critical" onclick="doDecryptMsg()">ส่งคำขอถอดรหัส (กดปุ่ม Approve บน Pi)</button>
-          </div>
-
-          <div id="decryptResult" class="result-box">ข้อความที่ถอดรหัสกลับมาได้จะแสดงที่นี่</div>
         </div>
       </div>
     </section>
