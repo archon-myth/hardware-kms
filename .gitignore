@@ -1,6 +1,7 @@
 /kms-server
 /audit-verifier
 /mock-client
+/clinic-app
 *.exe
 *.test
 *.out

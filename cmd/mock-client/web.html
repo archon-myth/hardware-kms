@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hardware-Presence KMS · EMR Vault</title>
+  <title>KMS Admin Console — Security Officer</title>
   <style>
     :root {
       --bg: #f4f5f7;
@@ -872,10 +872,10 @@
         </div>
         <div>
           <div class="brand-title">
-            Hardware-Presence KMS · EMR Vault
-            <span class="brand-tag">mTLS · Raspberry Pi 3 · SQLite</span>
+            KMS Admin Console · Security Officer
+            <span class="brand-tag">2-of-3 Unseal · mTLS Vault</span>
           </div>
-          <div class="brand-sub">ระบบจัดการกุญแจและเวชระเบียนผู้ป่วยเข้ารหัส (Volatile RAM + Physical Presence)</div>
+          <div class="brand-sub">ระบบบริหารจัดการกุญแจ 2-of-3 Unseal, ตรวจสอบความปลอดภัย และ Audit Ledger — แยกจากระบบคลินิก (:8090)</div>
         </div>
       </div>
 
@@ -1001,10 +1001,9 @@
 
     <!-- Navigation Tabs -->
     <nav class="tabs" role="tablist">
-      <button class="tab-btn active" role="tab" data-tab="tab-unseal" onclick="switchTab('tab-unseal', this)">1. ปลดล็อกระบบ (Unseal)</button>
-      <button class="tab-btn" role="tab" data-tab="tab-crypto" onclick="switchTab('tab-crypto', this)">2. เข้ารหัส &amp; ถอดรหัส (DEK)</button>
-      <button class="tab-btn" role="tab" data-tab="tab-sign-db" onclick="switchTab('tab-sign-db', this)">3. เวชระเบียน EMR &amp; ใบรับรองแพทย์</button>
-      <button class="tab-btn" role="tab" data-tab="tab-security" onclick="switchTab('tab-security', this)">4. ทดสอบความปลอดภัย</button>
+      <button class="tab-btn active" role="tab" data-tab="tab-unseal" onclick="switchTab('tab-unseal', this)">1. ปลดล็อกระบบ (2-of-3 Unseal)</button>
+      <button class="tab-btn" role="tab" data-tab="tab-crypto" onclick="switchTab('tab-crypto', this)">2. ทดสอบเข้ารหัส / ถอดรหัส (DEK Lab)</button>
+      <button class="tab-btn" role="tab" data-tab="tab-security" onclick="switchTab('tab-security', this)">3. ทดสอบความปลอดภัย (Security Lab)</button>
     </nav>
 
     <!-- TAB 1: Unseal / Seal -->
@@ -1106,110 +1105,6 @@
           </div>
 
           <div id="decryptResult" class="result-box">ข้อความที่ถอดรหัสกลับมาได้จะแสดงที่นี่</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: Digital Signing & Encrypted EMR DB -->
-    <section id="tab-sign-db" class="tab-panel">
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">เซ็นรับรองใบรับรองแพทย์ / ใบสั่งยา (Ed25519)</h2>
-              <p class="card-desc">เซ็นรับรองเอกสารทางการแพทย์ด้วยกุญแจใน KMS และทดลองแก้ไขข้อมูล (เช่น จำนวนวันลา) เพื่อพิสูจน์การตรวจจับการปลอมแปลง</p>
-            </div>
-            <span class="policy-pill critical">Critical · GPIO</span>
-          </div>
-
-          <div class="field">
-            <label for="signPayload">ข้อมูลใบรับรองแพทย์ / ใบสั่งยา</label>
-            <input id="signPayload" class="mono" value="cert_id=MED-2026-0842&amp;hn=HN-6900142&amp;diagnosis=Hypertension&amp;rest_days=3&amp;doctor=Dr.Somying" />
-          </div>
-
-          <div class="btn-row">
-            <button class="btn-critical" onclick="doSign()">เซ็นรับรองแพทย์ (กดปุ่ม Approve บน Pi)</button>
-            <button class="btn-primary" onclick="doVerifySign()">ตรวจสอบลายเซ็น (Verify)</button>
-          </div>
-
-          <div id="signResult" class="result-box">กดเซ็นรับรองแพทย์แล้วกดปุ่ม Approve บน Pi จากนั้นลองแก้ rest_days=3 เป็น 30 แล้วกด Verify เพื่อทดสอบ</div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">เวชระเบียนผู้ป่วยเข้ารหัส (Encrypted EMR · SQLite)</h2>
-              <p class="card-desc">เก็บเฉพาะ HMAC-SHA256 Blind Index + Ciphertext ใน SQLite ค้นหาได้จากเลข HN โดยไม่ต้องถอดรหัสทั้งตาราง และเปิดอ่านได้เมื่อกดปุ่ม Approve บน Pi เท่านั้น</p>
-            </div>
-            <span class="policy-pill routine">Routine · HMAC</span>
-          </div>
-
-          <div class="field-row">
-            <div class="field">
-              <label for="dbID">เลข HN / บัตรประชาชน (Blind Index Key)</label>
-              <input id="dbID" class="mono" value="HN-6900142" placeholder="HN-6900142" />
-            </div>
-            <div class="field">
-              <label for="emrName">ชื่อ-นามสกุลผู้ป่วย</label>
-              <input id="emrName" value="นายสมชาย ใจดี" placeholder="ชื่อ-นามสกุล" />
-            </div>
-          </div>
-
-          <div class="field-row">
-            <div class="field">
-              <label for="emrDept">แผนก / คลินิก</label>
-              <select id="emrDept">
-                <option value="อายุรกรรม (OPD)" selected>อายุรกรรม (OPD)</option>
-                <option value="ฉุกเฉิน (ER)">ฉุกเฉิน (ER)</option>
-                <option value="กุมารเวชกรรม">กุมารเวชกรรม</option>
-                <option value="ศัลยกรรม">ศัลยกรรม</option>
-                <option value="สูติ-นรีเวช">สูติ-นรีเวช</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="emrDoctor">แพทย์ผู้รักษา</label>
-              <input id="emrDoctor" value="พญ.สมหญิง รักษาดี" placeholder="ชื่อแพทย์" />
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="emrDiag">ผลการวินิจฉัยและอาการ</label>
-            <input id="emrDiag" value="ความดันโลหิตสูง (Hypertension Stage 2) · BP 158/96 mmHg" placeholder="วินิจฉัยโรคและอาการ" />
-          </div>
-
-          <div class="field">
-            <label for="emrMed">ประวัติแพ้ยา / ยาที่สั่งจ่าย</label>
-            <input id="emrMed" value="แพ้ยา Penicillin · จ่าย Amlodipine 5mg วันละ 1 เม็ด" placeholder="ประวัติแพ้ยาและรายการยา" />
-          </div>
-
-          <div class="btn-row">
-            <button class="btn-accent" onclick="doDBSave()">บันทึกเวชระเบียนลง SQLite</button>
-            <button onclick="doDBSearch()">ค้นหาด้วย HN (Blind Index)</button>
-            <button onclick="cycleEmrSample()">เติมตัวอย่างผู้ป่วยถัดไป</button>
-            <button onclick="loadDbRows()">รีเฟรชตาราง</button>
-          </div>
-
-          <div id="blindResult" class="result-box">ลองบันทึกเวชระเบียนลง SQLite แล้วสังเกตว่าในตารางไม่มีชื่อผู้ป่วยหรือผลวินิจฉัยแบบ Plaintext เก็บอยู่เลย</div>
-
-          <div id="dbPathHint" class="card-desc mono" style="margin-top:4px; font-size:11px;">SQLite: data/encrypted.db</div>
-
-          <div class="table-wrap" style="max-height: 175px;">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Blind Index (HN Hash)</th>
-                  <th>Ciphertext (AES-GCM)</th>
-                  <th>จัดการ</th>
-                </tr>
-              </thead>
-              <tbody id="mockDbBody">
-                <tr><td colspan="4" class="empty-state">ยังไม่มีเวชระเบียนใน SQLite Encrypted DB</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div id="emrDecryptedBox" style="display:none"></div>
         </div>
       </div>
     </section>
@@ -2143,7 +2038,6 @@
     connectHardwareStream();
     loadTopologyInfo();
     refreshAll(false);
-    loadDbRows();
     setInterval(() => refreshAll(true), 5000);
   </script>
 </body>

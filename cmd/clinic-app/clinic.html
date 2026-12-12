@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>คลินิกเวชกรรม — ระบบเวชระเบียนอิเล็กทรอนิกส์ (Clinic EMR)</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+
+      --teal: #0d9488;
+      --teal-hover: #0f766e;
+      --teal-bg: #f0fdfa;
+      --teal-border: #99f6e4;
+
+      --blue: #2563eb;
+      --blue-bg: #eff6ff;
+
+      --green: #047857;
+      --green-bg: #ecfdf5;
+      --green-border: #a7f3d0;
+
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+
+      --red: #b91c1c;
+      --red-bg: #fef2f2;
+      --red-border: #fecaca;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Sukhumvit Set", "Thonburi", "Noto Sans Thai", Roboto, sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 10px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .topbar-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      background: var(--teal);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--teal-bg);
+      color: var(--teal-hover);
+      border: 1px solid var(--teal-border);
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .vault-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+    }
+    .vault-pill.ready { background: var(--green-bg); border-color: var(--green-border); color: var(--green); }
+    .vault-pill.sealed { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
+    .vault-pill.offline { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber); }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .info-strip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-sm);
+    }
+    .mono { font-family: var(--font-mono); }
+
+    .sealed-alert {
+      display: none;
+      background: var(--red-bg);
+      border: 1px solid var(--red-border);
+      color: var(--red);
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .sealed-alert.active { display: flex; }
+
+    .wait-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+    }
+    .wait-banner.active { display: flex; }
+    .wait-left { display: flex; align-items: center; gap: 10px; }
+    .wait-pulse {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #f59e0b;
+      animation: pulse 1s infinite;
+      flex-shrink: 0;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .wait-timer { font-family: var(--font-mono); font-weight: 700; font-size: 14px; }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .tab-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      padding: 10px 16px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      color: var(--teal-hover);
+      border-bottom-color: var(--teal);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .card-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+    .card-desc { margin: 3px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+    .pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .pill.routine { background: var(--teal-bg); border-color: var(--teal-border); color: var(--teal-hover); }
+    .pill.critical { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber); }
+
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .field-row-3 { display: grid; grid-template-columns: 1.4fr 0.7fr 0.9fr; gap: 10px; }
+    @media (max-width: 640px) {
+      .field-row, .field-row-3 { grid-template-columns: 1fr; }
+    }
+
+    label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    textarea { resize: vertical; min-height: 62px; }
+    input.mono, textarea.mono { font-family: var(--font-mono); font-size: 12px; }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+    }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover { background: var(--surface-subtle); border-color: #94a3b8; }
+    button.btn-teal {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #ffffff;
+    }
+    button.btn-teal:hover { background: var(--teal-hover); border-color: var(--teal-hover); }
+    button.btn-primary {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: #ffffff;
+    }
+    button.btn-primary:hover { background: #1e293b; }
+    button.btn-critical {
+      background: var(--amber-bg);
+      border-color: #fcd34d;
+      color: #92400e;
+    }
+    button.btn-critical:hover { background: #fef3c7; border-color: #f59e0b; }
+    button.btn-danger {
+      background: var(--red-bg);
+      border-color: var(--red-border);
+      color: var(--red);
+    }
+    button.btn-danger:hover { background: #fee2e2; }
+    button.btn-sm { padding: 4px 10px; font-size: 12px; }
+
+    .result-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+      font-size: 13px;
+      word-break: break-word;
+    }
+    .result-box.ok { background: var(--green-bg); border-color: var(--green-border); color: var(--green); }
+    .result-box.err { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
+    .result-box.warn { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber); }
+
+    .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: auto;
+      max-height: 290px;
+      background: var(--surface);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left; }
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+      font-weight: 700;
+      font-size: 11px;
+      text-transform: uppercase;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fafc; }
+    tr.match-row td { background: var(--teal-bg); }
+    .empty-state { text-align: center; padding: 26px 12px; color: var(--text-muted); }
+
+    .emr-card {
+      border: 1px solid var(--teal-border);
+      background: var(--teal-bg);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .emr-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--teal-border);
+      padding-bottom: 8px;
+    }
+    .emr-card-title { font-size: 14px; font-weight: 700; color: var(--teal-hover); }
+    .emr-kv {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 6px 12px;
+      font-size: 13px;
+    }
+    .emr-k { color: var(--text-secondary); font-weight: 600; }
+    .emr-v { color: var(--text); font-weight: 500; word-break: break-word; }
+
+    .cert-sheet {
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cert-sheet-title {
+      text-align: center;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--teal-hover);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v20M2 12h20"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            คลินิกเวชกรรม · Clinic EMR
+            <span class="brand-tag">Encrypted SQLite + Hardware KMS</span>
+          </div>
+          <div class="brand-sub">ระบบบันทึกการรักษา ค้นหาประวัติผู้ป่วย (Blind Index) และออกใบรับรองแพทย์ดิจิทัล</div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span id="vaultPill" class="vault-pill"><span class="dot"></span><span id="vaultTxt">กำลังตรวจสถานะ KMS Vault...</span></span>
+        <button class="btn-sm" onclick="refreshStatus()">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="info-strip">
+      <span><strong>Clinic SQLite DB:</strong> <span id="dbPathTxt" class="mono">data/clinic.db</span></span>
+      <span><strong>KMS Key Vault (mTLS):</strong> <span id="kmsTargetTxt" class="mono">https://kms.local:8443</span></span>
+    </div>
+
+    <div id="sealedAlert" class="sealed-alert" role="alert">
+      <span id="sealedAlertMsg">KMS Vault ยังอยู่ในสถานะ SEALED — กรุณาให้ผู้ดูแลระบบปลดล็อกด้วย Key 2-of-3 ที่ KMS Admin Console (:8080) ก่อนใช้งาน</span>
+      <button class="btn-sm" onclick="refreshStatus()">ตรวจสอบอีกครั้ง</button>
+    </div>
+
+    <div id="waitBanner" class="wait-banner" role="alert">
+      <div class="wait-left">
+        <span class="wait-pulse"></span>
+        <div>
+          <div style="font-weight:700">กำลังรอการกดปุ่มยืนยันตัวตน (Physical Presence) บนบอร์ด Raspberry Pi</div>
+          <div style="font-size:12.5px">กรุณากดปุ่ม <strong>Approve (GPIO 17)</strong> บนบอร์ดตู้เซฟ เพื่ออนุญาตถอดรหัสหรือเซ็นใบรับรองแพทย์</div>
+        </div>
+      </div>
+      <div id="waitTimer" class="wait-timer">15s</div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" role="tab" data-tab="tab-visit" onclick="switchTab('tab-visit', this)">1. บันทึกการรักษา (New Visit)</button>
+      <button class="tab-btn" role="tab" data-tab="tab-history" onclick="switchTab('tab-history', this)">2. ค้นหาประวัติผู้ป่วย (Patient History)</button>
+      <button class="tab-btn" role="tab" data-tab="tab-cert" onclick="switchTab('tab-cert', this)">3. ใบรับรองแพทย์ (Medical Certificates)</button>
+    </nav>
+
+    <!-- TAB 1: New Visit -->
+    <section id="tab-visit" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">บันทึกการตรวจรักษาผู้ป่วย</h2>
+              <p class="card-desc">ข้อมูลผู้ป่วยทั้งหมดจะถูกเข้ารหัสด้วย AES-256-GCM ฝั่งคลินิกก่อนลง SQLite ไม่มี Plaintext หลุดลงดิสก์</p>
+            </div>
+            <span class="pill routine">Routine · Auto Encrypt</span>
+          </div>
+
+          <div class="field-row-3">
+            <div class="field">
+              <label for="vHN">เลข HN / บัตรประชาชน *</label>
+              <input id="vHN" class="mono" value="HN-6900142" placeholder="HN-6900142" />
+            </div>
+            <div class="field">
+              <label for="vAge">อายุ (ปี)</label>
+              <input id="vAge" value="48" placeholder="48" />
+            </div>
+            <div class="field">
+              <label for="vGender">เพศ</label>
+              <select id="vGender">
+                <option value="ชาย" selected>ชาย</option>
+                <option value="หญิง">หญิง</option>
+                <option value="อื่นๆ">อื่นๆ</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="vName">ชื่อ-นามสกุลผู้ป่วย *</label>
+              <input id="vName" value="นายสมชาย ใจดี" placeholder="ชื่อ-นามสกุล" />
+            </div>
+            <div class="field">
+              <label for="vDept">แผนก / คลินิก</label>
+              <select id="vDept">
+                <option value="คลินิกอายุรกรรม" selected>คลินิกอายุรกรรม</option>
+                <option value="คลินิกตรวจโรคทั่วไป (OPD)">คลินิกตรวจโรคทั่วไป (OPD)</option>
+                <option value="คลินิกกุมารเวช">คลินิกกุมารเวช</option>
+                <option value="คลินิกฉุกเฉิน">คลินิกฉุกเฉิน</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="vDoctor">แพทย์ผู้ตรวจ</label>
+              <input id="vDoctor" value="พญ.สมหญิง รักษาดี" placeholder="ชื่อแพทย์" />
+            </div>
+            <div class="field">
+              <label for="vAllergy">ประวัติแพ้ยา</label>
+              <input id="vAllergy" value="แพ้ยา Penicillin" placeholder="ไม่มี / ระบุชื่อยา" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="vSymptoms">อาการสำคัญ (Chief Complaint)</label>
+            <input id="vSymptoms" value="ปวดศีรษะ เวียนศีรษะ 2 วัน ความดันโลหิต 158/96 mmHg" placeholder="อาการและสัญญาณชีพ" />
+          </div>
+
+          <div class="field">
+            <label for="vDiag">ผลการวินิจฉัย *</label>
+            <input id="vDiag" value="ความดันโลหิตสูง (Essential Hypertension Stage 2)" placeholder="ผลการวินิจฉัยโรค" />
+          </div>
+
+          <div class="field">
+            <label for="vMed">รายการยาและคำแนะนำ</label>
+            <textarea id="vMed">Amlodipine 5mg วันละ 1 เม็ด หลังอาหารเช้า · งดเค็มและติดตามอาการใน 2 สัปดาห์</textarea>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn-teal" onclick="saveVisit()">บันทึกการรักษา (เข้ารหัสลง SQLite)</button>
+            <button onclick="cycleSamplePatient()">เติมตัวอย่างผู้ป่วยถัดไป</button>
+          </div>
+
+          <div id="visitResult" class="result-box">พร้อมบันทึกเวชระเบียนผู้ป่วยใหม่</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">โครงสร้างข้อมูลที่เก็บจริงใน SQLite (Zero Plaintext)</h2>
+              <p class="card-desc">แสดงตัวอย่างข้อมูลล่าสุดที่ถูกเข้ารหัสและบันทึกลง <span class="mono">data/clinic.db</span></p>
+            </div>
+            <span class="pill">Envelope Encryption</span>
+          </div>
+
+          <div class="result-box">
+            <strong>1. Blind Index (HMAC-SHA256):</strong> สร้างจากเลข HN เพื่อใช้ค้นหาผู้ป่วยโดยไม่ต้องถอดรหัสทั้งฐานข้อมูล<br/>
+            <strong>2. Encrypted DEK:</strong> กุญแจเฉพาะรายการที่ห่อด้วย Master Key บน Raspberry Pi (ตัว Plaintext DEK ถูกลบจาก RAM ทันที)<br/>
+            <strong>3. Ciphertext (AES-256-GCM):</strong> ข้อมูลอาการ วินิจฉัย และยาที่อ่านไม่ออกจนกว่าจะกดปุ่ม Approve บนบอร์ด Pi
+          </div>
+
+          <div class="field">
+            <label>ตัวอย่างแถวล่าสุดที่บันทึกลง SQLite</label>
+            <pre id="lastSavedPreview" class="result-box mono" style="margin:0; white-space:pre-wrap;">ยังไม่มีการบันทึกในรอบนี้ — ลองกด "บันทึกการรักษา" ด้านซ้าย</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Patient History Search -->
+    <section id="tab-history" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">ค้นหาประวัติผู้ป่วย (Blind Index Search)</h2>
+              <p class="card-desc">ค้นหาจากเลข HN / เลขบัตร โดยตารางเก็บเฉพาะ Blind Index และ Ciphertext</p>
+            </div>
+            <span class="pill routine">SQLite · <span id="recCountBadge">0</span> แถว</span>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="searchHN">เลข HN / เลขบัตรที่ต้องการค้นหา</label>
+              <input id="searchHN" class="mono" value="HN-6900142" placeholder="เช่น HN-6900142" />
+            </div>
+            <div class="field" style="justify-content:flex-end;">
+              <label>&nbsp;</label>
+              <div class="btn-row">
+                <button class="btn-teal" onclick="searchHistory()">ค้นหาด้วย Blind Index</button>
+                <button onclick="loadRecords()">รีเฟรชทั้งหมด</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="searchResult" class="result-box">พิมพ์เลข HN แล้วกดค้นหา หรือกด "เปิดอ่าน (กดปุ่ม Pi)" จากตารางด้านล่าง</div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Blind Index (HN)</th>
+                  <th>Ciphertext (AES-GCM)</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="recordsBody">
+                <tr><td colspan="4" class="empty-state">กำลังโหลดรายการเวชระเบียน...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">แฟ้มประวัติผู้ป่วย (หลังยืนยันปุ่ม Approve บน Pi)</h2>
+              <p class="card-desc">ข้อมูลผู้ป่วยจะถอดรหัสแสดงผลบนหน้าจอคลินิกเฉพาะเมื่อผู้ดูแลกดปุ่ม Approve บนบอร์ด Raspberry Pi</p>
+            </div>
+            <span class="pill critical">Critical · Physical Presence</span>
+          </div>
+
+          <div id="decryptedPatientView">
+            <div class="result-box">ยังไม่ได้เปิดอ่านประวัติผู้ป่วย — กดปุ่ม <strong>เปิดอ่าน (กดปุ่ม Pi)</strong> ที่แถวในตารางด้านซ้าย แล้วกดปุ่ม Approve (GPIO 17) บนบอร์ด</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Medical Certificates -->
+    <section id="tab-cert" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">ออกใบรับรองแพทย์ (Ed25519 Signed)</h2>
+              <p class="card-desc">เซ็นรับรองความแท้จริงของใบรับรองแพทย์ด้วยกุญแจใน Raspberry Pi (ต้องกดปุ่ม Approve ทุกใบ)</p>
+            </div>
+            <span class="pill critical">Critical · GPIO</span>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="cHN">เลข HN / บัตรประชาชน *</label>
+              <input id="cHN" class="mono" value="HN-6900142" />
+            </div>
+            <div class="field">
+              <label for="cName">ชื่อ-นามสกุลผู้ป่วย *</label>
+              <input id="cName" value="นายสมชาย ใจดี" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="cDoctor">แพทย์ผู้ตรวจรับรอง</label>
+              <input id="cDoctor" value="พญ.สมหญิง รักษาดี" />
+            </div>
+            <div class="field">
+              <label for="cDept">แผนก / คลินิก</label>
+              <input id="cDept" value="คลินิกอายุรกรรม" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="cDiag">ความเห็นแพทย์ / ผลการวินิจฉัย *</label>
+            <input id="cDiag" value="ความดันโลหิตสูง (Essential Hypertension Stage 2)" />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="cRestDays">สมควรหยุดพักรักษาตัว (วัน)</label>
+              <input id="cRestDays" type="number" min="0" value="3" />
+            </div>
+            <div class="field">
+              <label for="cVisitDate">วันที่ตรวจ</label>
+              <input id="cVisitDate" type="date" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="cNote">หมายเหตุเพิ่มเติม</label>
+            <input id="cNote" value="พักผ่อนและหลีกเลี่ยงงานหนัก" />
+          </div>
+
+          <div class="btn-row">
+            <button class="btn-critical" onclick="issueCertificate()">ออกใบรับรองแพทย์ &amp; เซ็นรับรอง (กดปุ่ม Pi)</button>
+          </div>
+
+          <div id="certIssueResult" class="result-box">กรอกข้อมูลแล้วกดออกใบรับรองแพทย์ จากนั้นกด Approve บนบอร์ด Raspberry Pi</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">ทะเบียนใบรับรองแพทย์ &amp; ตรวจสอบการปลอมแปลง</h2>
+              <p class="card-desc">เก็บลง SQLite <span class="mono">medical_certificates</span> และทดสอบแก้ข้อมูลเพื่อพิสูจน์การจับปลอมแปลง</p>
+            </div>
+            <span class="pill routine"><span id="certCountBadge">0</span> ฉบับ</span>
+          </div>
+
+          <div class="table-wrap" style="max-height: 175px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>เลขที่ใบรับรอง</th>
+                  <th>วันที่ออก</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="certsBody">
+                <tr><td colspan="3" class="empty-state">ยังไม่มีใบรับรองแพทย์ที่ออกในระบบ</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div id="certInspectBox" style="display:none; flex-direction:column; gap:10px;"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let clinicRecords = [];
+    let clinicCerts = [];
+    let matchedRecordIds = new Set();
+    let waitTimerHandle = null;
+    let lastDecryptedVisit = null;
+    let activeCert = null;
+
+    document.getElementById('cVisitDate').value = new Date().toISOString().slice(0, 10);
+
+    function escapeHtml(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function setBox(id, text, tone = '') {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'result-box' + (tone ? ' ' + tone : '');
+    }
+
+    function setWaiting(active) {
+      const banner = document.getElementById('waitBanner');
+      const timerEl = document.getElementById('waitTimer');
+      if (waitTimerHandle) {
+        clearInterval(waitTimerHandle);
+        waitTimerHandle = null;
+      }
+      if (!active) {
+        banner.classList.remove('active');
+        return;
+      }
+      let rem = 15;
+      timerEl.textContent = rem + 's';
+      banner.classList.add('active');
+      waitTimerHandle = setInterval(() => {
+        rem = Math.max(0, rem - 1);
+        timerEl.textContent = rem + 's';
+      }, 1000);
+    }
+
+    function switchTab(tabId, btnEl) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(tabId).classList.add('active');
+      if (btnEl) {
+        btnEl.classList.add('active');
+      } else {
+        const match = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+        if (match) match.classList.add('active');
+      }
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/clinic/status');
+        const d = await res.json();
+        document.getElementById('dbPathTxt').textContent = d.db_path || 'data/clinic.db';
+        document.getElementById('kmsTargetTxt').textContent = d.kms_target || '-';
+
+        const pill = document.getElementById('vaultPill');
+        const txt = document.getElementById('vaultTxt');
+        const alertBox = document.getElementById('sealedAlert');
+        const alertMsg = document.getElementById('sealedAlertMsg');
+
+        if (!d.kms_reachable) {
+          pill.className = 'vault-pill offline';
+          txt.textContent = 'KMS Vault: OFFLINE';
+          alertMsg.textContent = `ไม่สามารถเชื่อมต่อ KMS Vault (${d.kms_target}) — กรุณาเปิด kms-server บน Raspberry Pi`;
+          alertBox.classList.add('active');
+        } else if (d.kms_state === 'READY') {
+          pill.className = 'vault-pill ready';
+          txt.textContent = 'KMS Vault: READY';
+          alertBox.classList.remove('active');
+        } else {
+          pill.className = 'vault-pill sealed';
+          txt.textContent = 'KMS Vault: SEALED';
+          alertMsg.textContent = 'KMS Vault ยังอยู่ในสถานะ SEALED — กรุณาให้ผู้ดูแลระบบปลดล็อกด้วย Key 2-of-3 ที่ KMS Admin Console (:8080) ก่อนใช้งาน';
+          alertBox.classList.add('active');
+        }
+      } catch (_) {}
+    }
+
+    const samplePatients = [
+      {
+        hn: 'HN-6900142', age: '48', gender: 'ชาย', name: 'นายสมชาย ใจดี',
+        dept: 'คลินิกอายุรกรรม', doctor: 'พญ.สมหญิง รักษาดี', allergy: 'แพ้ยา Penicillin',
+        symptoms: 'ปวดศีรษะ เวียนศีรษะ 2 วัน ความดันโลหิต 158/96 mmHg',
+        diag: 'ความดันโลหิตสูง (Essential Hypertension Stage 2)',
+        med: 'Amlodipine 5mg วันละ 1 เม็ด หลังอาหารเช้า · งดเค็มและติดตามอาการใน 2 สัปดาห์'
+      },
+      {
+        hn: 'HN-6900205', age: '31', gender: 'หญิง', name: 'น.ส.สุนิสา สุขสันต์',
+        dept: 'คลินิกตรวจโรคทั่วไป (OPD)', doctor: 'นพ.กิตติ เวชกรรม', allergy: 'ไม่มีประวัติแพ้ยา',
+        symptoms: 'ไข้สูง 39.2°C ไอแห้ง ปวดเมื่อยกล้ามเนื้อ 1 วัน',
+        diag: 'ไข้หวัดใหญ่สายพันธุ์ A (Influenza A)',
+        med: 'Oseltamivir 75mg วันละ 2 ครั้ง 5 วัน · Paracetamol 500mg เมื่อมีไข้'
+      },
+      {
+        hn: 'HN-6900319', age: '9', gender: 'ชาย', name: 'ด.ช.ปิติ รักเรียน',
+        dept: 'คลินิกกุมารเวช', doctor: 'พญ.ณัฐธิดา กุมารแพทย์', allergy: 'แพ้ยากลุ่ม Sulfa',
+        symptoms: 'ไอมีเสมหะ หายใจมีเสียงหวีดเล็กน้อย 3 วัน',
+        diag: 'หลอดลมอักเสบเฉียบพลัน (Acute Bronchitis)',
+        med: 'Salbutamol Syrup 5ml วันละ 3 ครั้ง · ดื่มน้ำอุ่นมากๆ'
+      }
+    ];
+    let sampleIdx = 0;
+
+    function cycleSamplePatient() {
+      sampleIdx = (sampleIdx + 1) % samplePatients.length;
+      const p = samplePatients[sampleIdx];
+      document.getElementById('vHN').value = p.hn;
+      document.getElementById('vAge').value = p.age;
+      document.getElementById('vGender').value = p.gender;
+      document.getElementById('vName').value = p.name;
+      document.getElementById('vDept').value = p.dept;
+      document.getElementById('vDoctor').value = p.doctor;
+      document.getElementById('vAllergy').value = p.allergy;
+      document.getElementById('vSymptoms').value = p.symptoms;
+      document.getElementById('vDiag').value = p.diag;
+      document.getElementById('vMed').value = p.med;
+      setBox('visitResult', `เติมข้อมูลตัวอย่าง ${p.hn} (${p.name}) แล้ว — กดบันทึกเพื่อเข้ารหัสลง SQLite`);
+    }
+
+    async function saveVisit() {
+      const payload = {
+        hn: document.getElementById('vHN').value.trim(),
+        age: document.getElementById('vAge').value.trim(),
+        gender: document.getElementById('vGender').value,
+        patient_name: document.getElementById('vName').value.trim(),
+        department: document.getElementById('vDept').value,
+        doctor: document.getElementById('vDoctor').value.trim(),
+        allergy: document.getElementById('vAllergy').value.trim(),
+        symptoms: document.getElementById('vSymptoms').value.trim(),
+        diagnosis: document.getElementById('vDiag').value.trim(),
+        medication: document.getElementById('vMed').value.trim()
+      };
+      try {
+        const res = await fetch('/api/clinic/records', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.row) {
+          setBox('visitResult', `บันทึกการรักษาแถว #${data.row.id} ลง SQLite สำเร็จ (รวม ${data.total_rows} แถว) — ไม่มี Plaintext ในฐานข้อมูล`, 'ok');
+          document.getElementById('lastSavedPreview').textContent = JSON.stringify({
+            id: data.row.id,
+            blind_index: data.row.blind_index,
+            encrypted_dek: data.row.encrypted_dek.slice(0, 32) + '...',
+            ciphertext: data.row.ciphertext.slice(0, 48) + '...',
+            created_at: data.row.created_at
+          }, null, 2);
+          document.getElementById('searchHN').value = payload.hn;
+          await loadRecords();
+        } else {
+          setBox('visitResult', 'บันทึกไม่สำเร็จ: ' + (data.error || 'unknown error'), 'err');
+        }
+      } catch (e) {
+        setBox('visitResult', 'ข้อผิดพลาดการเชื่อมต่อ: ' + e, 'err');
+      }
+      refreshStatus();
+    }
+
+    function renderRecordsTable() {
+      const tbody = document.getElementById('recordsBody');
+      document.getElementById('recCountBadge').textContent = clinicRecords.length;
+      if (clinicRecords.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-state">ยังไม่มีเวชระเบียนในระบบ — ลองบันทึกการรักษาในแท็บ 1</td></tr>';
+        return;
+      }
+      tbody.innerHTML = clinicRecords.map(r => {
+        const cls = matchedRecordIds.has(Number(r.id)) ? ' class="match-row"' : '';
+        return `
+          <tr${cls}>
+            <td class="mono">#${escapeHtml(r.id)}</td>
+            <td class="mono" title="${escapeHtml(r.blind_index)}">${escapeHtml(r.blind_index.slice(0, 14))}...</td>
+            <td class="mono" title="${escapeHtml(r.ciphertext)}">${escapeHtml(r.ciphertext.slice(0, 14))}...</td>
+            <td style="white-space:nowrap; display:flex; gap:6px;">
+              <button class="btn-sm btn-critical" onclick="decryptRecord(${Number(r.id)})">เปิดอ่าน (กดปุ่ม Pi)</button>
+              <button class="btn-sm btn-danger" onclick="deleteRecord(${Number(r.id)})">ลบ</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadRecords() {
+      try {
+        const res = await fetch('/api/clinic/records');
+        const data = await res.json();
+        if (!res.ok) return;
+        clinicRecords = data.rows || [];
+        renderRecordsTable();
+      } catch (_) {}
+    }
+
+    async function searchHistory() {
+      const hn = document.getElementById('searchHN').value.trim();
+      if (!hn) {
+        setBox('searchResult', 'กรุณาระบุเลข HN หรือเลขบัตรที่ต้องการค้นหา', 'warn');
+        return;
+      }
+      try {
+        const res = await fetch('/api/clinic/records/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hn })
+        });
+        const data = await res.json();
+        if (res.ok && data.found) {
+          matchedRecordIds = new Set(data.matches.map(m => Number(m.id)));
+          renderRecordsTable();
+          setBox('searchResult', `พบประวัติผู้ป่วย ${data.matches.length} รายการ (ล่าสุดแถว #${data.matches[0].id}) — กดปุ่ม "เปิดอ่าน (กดปุ่ม Pi)" ในแถวสีเขียวเพื่อถอดรหัส`, 'ok');
+        } else if (res.ok) {
+          matchedRecordIds = new Set();
+          renderRecordsTable();
+          setBox('searchResult', `ไม่พบประวัติที่ตรงกับ HN "${hn}" ใน ${data.total_rows} แถว`, 'warn');
+        } else {
+          setBox('searchResult', 'ค้นหาไม่สำเร็จ: ' + (data.error || 'failed'), 'err');
+        }
+      } catch (e) {
+        setBox('searchResult', 'ข้อผิดพลาดการเชื่อมต่อ: ' + e, 'err');
+      }
+    }
+
+    async function decryptRecord(id) {
+      setBox('searchResult', `กำลังรอการกดปุ่ม Approve (GPIO 17) บน Raspberry Pi เพื่อเปิดอ่านแถว #${id}...`, 'warn');
+      setWaiting(true);
+      try {
+        const res = await fetch(`/api/clinic/records/${encodeURIComponent(id)}/decrypt`, { method: 'POST' });
+        const data = await res.json();
+        if (res.ok && data.record) {
+          lastDecryptedVisit = data.record;
+          renderDecryptedPatient(data.id, data.created_at, data.record);
+          setBox('searchResult', `อนุญาตเปิดอ่านประวัติแถว #${id} สำเร็จ (บันทึก Audit Log บน Pi แล้ว)`, 'ok');
+        } else if (res.ok) {
+          document.getElementById('decryptedPatientView').innerHTML =
+            `<div class="result-box ok mono">${escapeHtml(data.plaintext)}</div>`;
+          setBox('searchResult', `ถอดรหัสแถว #${id} สำเร็จ`, 'ok');
+        } else {
+          setBox('searchResult', `ปฏิเสธการเข้าถึงแถว #${id}: ${data.error || 'denied'}`, 'err');
+        }
+      } catch (e) {
+        setBox('searchResult', 'ข้อผิดพลาด: ' + e, 'err');
+      } finally {
+        setWaiting(false);
+      }
+    }
+
+    function hideDecryptedPatient() {
+      lastDecryptedVisit = null;
+      document.getElementById('decryptedPatientView').innerHTML =
+        '<div class="result-box">ซ่อนข้อมูลผู้ป่วยเรียบร้อยแล้ว — กดปุ่ม "เปิดอ่าน (กดปุ่ม Pi)" เพื่อขอยืนยันใหม่อีกครั้ง</div>';
+    }
+
+    function renderDecryptedPatient(id, createdAt, rec) {
+      const box = document.getElementById('decryptedPatientView');
+      box.innerHTML = `
+        <div class="emr-card">
+          <div class="emr-card-head">
+            <span class="emr-card-title">แฟ้มเวชระเบียนผู้ป่วย #${escapeHtml(id)}</span>
+            <div class="btn-row">
+              <button class="btn-sm btn-teal" onclick="fillCertFromDecrypted()">ออกใบรับรองแพทย์จากเคสนี้</button>
+              <button class="btn-sm" onclick="hideDecryptedPatient()">ซ่อนข้อมูล</button>
+            </div>
+          </div>
+          <div class="emr-kv">
+            <div class="emr-k">เลข HN / บัตร:</div><div class="emr-v mono">${escapeHtml(rec.hn || '-')}</div>
+            <div class="emr-k">ชื่อ-นามสกุล:</div><div class="emr-v">${escapeHtml(rec.patient_name || '-')} (${escapeHtml(rec.gender || '-')} · ${escapeHtml(rec.age || '-')} ปี)</div>
+            <div class="emr-k">แผนก / แพทย์:</div><div class="emr-v">${escapeHtml(rec.department || '-')} · ${escapeHtml(rec.doctor || '-')}</div>
+            <div class="emr-k">ประวัติแพ้ยา:</div><div class="emr-v" style="color:var(--red); font-weight:700">${escapeHtml(rec.allergy || '-')}</div>
+            <div class="emr-k">อาการสำคัญ:</div><div class="emr-v">${escapeHtml(rec.symptoms || '-')}</div>
+            <div class="emr-k">ผลการวินิจฉัย:</div><div class="emr-v"><strong>${escapeHtml(rec.diagnosis || '-')}</strong></div>
+            <div class="emr-k">ยาและคำแนะนำ:</div><div class="emr-v">${escapeHtml(rec.medication || '-')}</div>
+            <div class="emr-k">เวลาบันทึก:</div><div class="emr-v mono">${escapeHtml(createdAt || rec.recorded_at || '-')}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function fillCertFromDecrypted() {
+      if (!lastDecryptedVisit) return;
+      document.getElementById('cHN').value = lastDecryptedVisit.hn || '';
+      document.getElementById('cName').value = lastDecryptedVisit.patient_name || '';
+      document.getElementById('cDoctor').value = lastDecryptedVisit.doctor || '';
+      document.getElementById('cDept').value = lastDecryptedVisit.department || '';
+      document.getElementById('cDiag').value = lastDecryptedVisit.diagnosis || '';
+      switchTab('tab-cert');
+      setBox('certIssueResult', `ดึงข้อมูลผู้ป่วย ${lastDecryptedVisit.hn} มาใส่ฟอร์มใบรับรองแพทย์แล้ว — ระบุวันลาและกดออกใบรับรองแพทย์ได้เลย`);
+    }
+
+    async function deleteRecord(id) {
+      try {
+        const res = await fetch(`/api/clinic/records/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (res.ok) {
+          matchedRecordIds.delete(Number(id));
+          await loadRecords();
+          setBox('searchResult', `ลบประวัติแถว #${id} ออกจาก SQLite แล้ว`, 'warn');
+        }
+      } catch (_) {}
+    }
+
+    async function issueCertificate() {
+      const payload = {
+        hn: document.getElementById('cHN').value.trim(),
+        patient_name: document.getElementById('cName').value.trim(),
+        doctor: document.getElementById('cDoctor').value.trim(),
+        department: document.getElementById('cDept').value.trim(),
+        diagnosis: document.getElementById('cDiag').value.trim(),
+        rest_days: document.getElementById('cRestDays').value.trim(),
+        visit_date: document.getElementById('cVisitDate').value.trim(),
+        note: document.getElementById('cNote').value.trim()
+      };
+      setBox('certIssueResult', 'กำลังส่งคำขอเซ็นใบรับรองแพทย์... รอกดปุ่ม Approve (GPIO 17) บนบอร์ด Raspberry Pi', 'warn');
+      setWaiting(true);
+      try {
+        const res = await fetch('/api/clinic/certificates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok && data.certificate) {
+          setBox('certIssueResult', `ออกใบรับรองแพทย์เลขที่ ${data.certificate.cert_no} และเซ็นรับรองด้วย Ed25519 สำเร็จ!`, 'ok');
+          await loadCertificates();
+          inspectCertificate(0);
+        } else {
+          setBox('certIssueResult', 'ออกใบรับรองแพทย์ไม่สำเร็จ: ' + (data.error || 'denied'), 'err');
+        }
+      } catch (e) {
+        setBox('certIssueResult', 'ข้อผิดพลาด: ' + e, 'err');
+      } finally {
+        setWaiting(false);
+      }
+    }
+
+    function renderCertsTable() {
+      const tbody = document.getElementById('certsBody');
+      document.getElementById('certCountBadge').textContent = clinicCerts.length;
+      if (clinicCerts.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="empty-state">ยังไม่มีใบรับรองแพทย์ที่ออกในระบบ</td></tr>';
+        return;
+      }
+      tbody.innerHTML = clinicCerts.map((c, idx) => `
+        <tr>
+          <td class="mono"><strong>${escapeHtml(c.cert_no)}</strong></td>
+          <td class="mono">${escapeHtml((c.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+          <td style="white-space:nowrap; display:flex; gap:6px;">
+            <button class="btn-sm btn-teal" onclick="inspectCertificate(${idx})">ดู / ตรวจสอบ</button>
+            <button class="btn-sm btn-danger" onclick="deleteCertificate(${Number(c.id)})">ลบ</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadCertificates() {
+      try {
+        const res = await fetch('/api/clinic/certificates');
+        const data = await res.json();
+        if (!res.ok) return;
+        clinicCerts = data.certificates || [];
+        renderCertsTable();
+      } catch (_) {}
+    }
+
+    function parsePipePayload(p) {
+      const out = {};
+      String(p || '').split('|').forEach(part => {
+        const eq = part.indexOf('=');
+        if (eq > 0) out[part.slice(0, eq)] = part.slice(eq + 1);
+      });
+      return out;
+    }
+
+    function inspectCertificate(idx) {
+      const c = clinicCerts[idx];
+      if (!c) return;
+      activeCert = c;
+      const fields = parsePipePayload(c.payload);
+      const box = document.getElementById('certInspectBox');
+      box.style.display = 'flex';
+      box.innerHTML = `
+        <div class="cert-sheet">
+          <div class="cert-sheet-title">ใบรับรองแพทย์อิเล็กทรอนิกส์ · เลขที่ ${escapeHtml(c.cert_no)}</div>
+          <div class="emr-kv">
+            <div class="emr-k">เลข HN:</div><div class="emr-v mono">${escapeHtml(fields.hn || '-')}</div>
+            <div class="emr-k">ชื่อผู้ป่วย:</div><div class="emr-v">${escapeHtml(fields.patient || '-')}</div>
+            <div class="emr-k">แผนก / แพทย์:</div><div class="emr-v">${escapeHtml(fields.dept || '-')} · ${escapeHtml(fields.doctor || '-')}</div>
+            <div class="emr-k">ความเห็นแพทย์:</div><div class="emr-v">${escapeHtml(fields.diagnosis || '-')}</div>
+            <div class="emr-k">วันหยุดพัก:</div><div class="emr-v"><strong>${escapeHtml(fields.rest_days || '-')} วัน</strong> (วันที่ตรวจ ${escapeHtml(fields.visit_date || '-')})</div>
+            <div class="emr-k">Ed25519 Sig:</div><div class="emr-v mono" style="font-size:11px">${escapeHtml(c.signature.slice(0, 36))}...</div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="verifyPayloadInput">ทดสอบตรวจสอบ / จำลองการปลอมแปลงใบรับรอง (ลองแก้ rest_days แล้วกด Verify)</label>
+          <textarea id="verifyPayloadInput" class="mono">${escapeHtml(c.payload)}</textarea>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="verifyActiveCert()">ตรวจสอบลายเซ็น Ed25519 (Verify)</button>
+        </div>
+        <div id="certVerifyResult" class="result-box">กด "ตรวจสอบลายเซ็น" เพื่อยืนยันว่าข้อมูลตรงกับที่ Raspberry Pi เซ็นรับรอง</div>
+      `;
+    }
+
+    async function verifyActiveCert() {
+      if (!activeCert) return;
+      const payload = document.getElementById('verifyPayloadInput').value;
+      try {
+        const res = await fetch('/api/clinic/certificates/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            payload,
+            signature: activeCert.signature,
+            public_key: activeCert.public_key
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.valid) {
+          setBox('certVerifyResult', `VALID SIGNATURE — ใบรับรองแพทย์ ${activeCert.cert_no} ถูกต้อง 100% ไม่ถูกแก้ไขปลอมแปลง`, 'ok');
+        } else {
+          setBox('certVerifyResult', `INVALID SIGNATURE — ตรวจพบการแก้ไขข้อมูลในใบรับรองแพทย์ ${activeCert.cert_no}!`, 'err');
+        }
+      } catch (e) {
+        setBox('certVerifyResult', 'ข้อผิดพลาด: ' + e, 'err');
+      }
+    }
+
+    async function deleteCertificate(id) {
+      try {
+        const res = await fetch(`/api/clinic/certificates/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (res.ok) {
+          if (activeCert && Number(activeCert.id) === Number(id)) {
+            activeCert = null;
+            document.getElementById('certInspectBox').style.display = 'none';
+          }
+          await loadCertificates();
+        }
+      } catch (_) {}
+    }
+
+    refreshStatus();
+    loadRecords();
+    loadCertificates();
+    setInterval(refreshStatus, 8000);
+  </script>
+</body>
+</html>
