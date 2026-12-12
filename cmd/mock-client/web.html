@@ -551,7 +551,7 @@
       align-items: center;
     }
 
-    input {
+    input, select, textarea {
       width: 100%;
       padding: 9px 11px;
       border: 1px solid var(--border-strong);
@@ -563,15 +563,50 @@
       outline: none;
       transition: border-color 0.15s, box-shadow 0.15s;
     }
-    input.mono {
+    textarea {
+      resize: vertical;
+      min-height: 72px;
+      line-height: 1.45;
+    }
+    input.mono, textarea.mono {
       font-family: var(--font-mono);
       font-size: 12.5px;
     }
-    input:focus {
+    input:focus, select:focus, textarea:focus {
       border-color: var(--accent);
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
     }
-    input::placeholder { color: #94a3b8; }
+    input::placeholder, textarea::placeholder { color: #94a3b8; }
+
+    /* Decrypted Patient EHR Card */
+    .ehr-card {
+      border: 1px solid var(--green-border);
+      background: #ffffff;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+    .ehr-card-head {
+      background: var(--green-bg);
+      color: var(--green);
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--green-border);
+    }
+    .ehr-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 14px;
+      padding: 12px;
+      font-size: 13px;
+    }
+    @media (max-width: 520px) { .ehr-grid { grid-template-columns: 1fr; } }
+    .ehr-item-full { grid-column: 1 / -1; }
+    .ehr-k { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; }
+    .ehr-v { color: var(--text); font-weight: 500; margin-top: 2px; word-break: break-word; }
 
     .btn-row {
       display: flex;
@@ -910,8 +945,8 @@
     <!-- Navigation Tabs -->
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" role="tab" data-tab="tab-unseal" onclick="switchTab('tab-unseal', this)">1. ปลดล็อกเครื่อง (Unseal)</button>
-      <button class="tab-btn" role="tab" data-tab="tab-crypto" onclick="switchTab('tab-crypto', this)">2. เข้ารหัส &amp; ถอดรหัสข้อความ</button>
-      <button class="tab-btn" role="tab" data-tab="tab-sign-db" onclick="switchTab('tab-sign-db', this)">3. ลายเซ็น &amp; Encrypted DB</button>
+      <button class="tab-btn" role="tab" data-tab="tab-crypto" onclick="switchTab('tab-crypto', this)">2. เวชระเบียนผู้ป่วย (เข้ารหัส &amp; ถอดรหัส)</button>
+      <button class="tab-btn" role="tab" data-tab="tab-sign-db" onclick="switchTab('tab-sign-db', this)">3. ลายเซ็น &amp; SQLite DB</button>
       <button class="tab-btn" role="tab" data-tab="tab-security" onclick="switchTab('tab-security', this)">4. ทดสอบความปลอดภัย</button>
     </nav>
 
@@ -967,53 +1002,103 @@
       </div>
     </section>
 
-    <!-- TAB 2: Envelope Encryption -->
+    <!-- TAB 2: Hospital Confidential Patient EHR (Envelope Encryption + SQLite) -->
     <section id="tab-crypto" class="tab-panel">
       <div class="grid-2">
+        <!-- Left: Patient Intake & Encrypt to SQLite -->
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">เข้ารหัสข้อความ (Envelope Encryption)</h2>
-              <p class="card-desc">ขอสุ่ม DEK จาก KMS แล้วเข้ารหัสข้อมูลฝั่ง App Server ด้วย AES-256-GCM จากนั้นลบ DEK ออกจาก RAM</p>
+              <h2 class="card-title">บันทึกประวัติผู้ป่วยความลับ (Hospital EHR)</h2>
+              <p class="card-desc">ขอสุ่ม DEK จาก KMS เพื่อเข้ารหัสเวชระเบียนด้วย AES-256-GCM และจัดเก็บเฉพาะ Ciphertext + Blind Index ลง SQLite โดยไม่มีข้อมูลดิบ</p>
             </div>
             <span class="policy-pill routine">Routine · Auto</span>
           </div>
 
+          <div class="field-row">
+            <div class="field">
+              <label for="ehrHN">รหัสผู้ป่วย (HN)</label>
+              <input id="ehrHN" class="mono" value="HN-6800142" placeholder="HN-6800142" />
+            </div>
+            <div class="field">
+              <label for="ehrDept">แผนกที่รักษา</label>
+              <select id="ehrDept">
+                <option value="อายุรกรรม (OPD)">อายุรกรรม (OPD)</option>
+                <option value="จิตเวช (Psychiatry)">จิตเวช (Psychiatry)</option>
+                <option value="โรคติดเชื้อ (ID)">โรคติดเชื้อ (ID)</option>
+                <option value="ฉุกเฉิน (ER)">ฉุกเฉิน (ER)</option>
+                <option value="สูตินรีเวช (OB-GYN)">สูตินรีเวช (OB-GYN)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="ehrName">ชื่อ-นามสกุลผู้ป่วย (ความลับ)</label>
+              <input id="ehrName" value="นายสมชาย ใจดี" placeholder="ชื่อ-นามสกุลผู้ป่วย" />
+            </div>
+            <div class="field">
+              <label for="ehrAllergy">ประวัติแพ้ยา / กรุ๊ปเลือด</label>
+              <input id="ehrAllergy" value="แพ้ยา Penicillin · กรุ๊ป O" placeholder="เช่น แพ้ยา Penicillin · กรุ๊ป O" />
+            </div>
+          </div>
+
           <div class="field">
-            <label for="plainMsg">ข้อความลับที่ต้องการเข้ารหัส</label>
-            <input id="plainMsg" placeholder="เช่น โอนเงิน 50,000 บาท บัญชี 123-456-7890" />
+            <label for="ehrDiagnosis">ผลการวินิจฉัยและบันทึกการรักษา (ความลับ)</label>
+            <textarea id="ehrDiagnosis" placeholder="ระบุอาการ ผลการตรวจ และยาที่สั่งจ่าย...">ตรวจพบภาวะความดันโลหิตสูงระดับ 2 (165/100 mmHg) และผลตรวจเลือดเฉพาะทาง สั่งจ่าย Amlodipine 5mg วันละ 1 เม็ด นัดติดตามอาการใน 2 สัปดาห์</textarea>
           </div>
 
           <div class="btn-row">
-            <button class="btn-accent" onclick="doEncryptMsg()">ขอ DEK และเข้ารหัสข้อความ</button>
+            <button class="btn-accent" onclick="doEncryptPatient()">เข้ารหัสและบันทึกลง SQLite DB</button>
+            <button onclick="doSearchPatientByHN()">ค้นหาด้วย HN</button>
+            <button onclick="fillSamplePatient()">สุ่มเคสตัวอย่าง</button>
           </div>
 
-          <div id="encryptResult" class="result-box">ค่า Encrypted DEK และ Ciphertext จะถูกส่งต่อไปช่องถอดรหัสให้อัตโนมัติ</div>
+          <div id="encryptResult" class="result-box">หลังเข้ารหัส ระบบจะจัดเก็บเฉพาะ Blind Index(HN) + Encrypted DEK + Ciphertext ลงไฟล์ SQLite โดยไม่เก็บข้อมูลดิบ</div>
+
+          <div class="table-wrap" style="max-height: 155px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Blind Index (HN)</th>
+                  <th>Ciphertext (เข้ารหัสแล้ว)</th>
+                  <th>จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="ehrVaultBody">
+                <tr><td colspan="4" class="empty-state">ยังไม่มีเวชระเบียนใน SQLite DB — กรอกประวัติแล้วกดปุ่มเข้ารหัสด้านบน</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
+        <!-- Right: Critical Physical-Presence Decryption -->
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">ถอดรหัสข้อความ (Unwrap DEK)</h2>
-              <p class="card-desc">ส่ง Encrypted DEK กลับไปให้ Raspberry Pi ช่วยแกะคืน — บังคับกดปุ่มยืนยันบนบอร์ดภายใน 15 วินาที</p>
+              <h2 class="card-title">ขอเปิดอ่านเวชระเบียนผู้ป่วย (Unwrap DEK)</h2>
+              <p class="card-desc">ป้องกันการแอบเปิดดูประวัติผู้ป่วยโดยไม่ได้รับอนุญาต — บังคับกดปุ่ม Approve (GPIO 17) บน Raspberry Pi ภายใน 15 วินาที</p>
             </div>
             <span class="policy-pill critical">Critical · GPIO</span>
           </div>
 
           <div class="field">
             <label for="encDEK">Encrypted DEK (Base64)</label>
-            <input id="encDEK" class="mono" placeholder="อัปเดตอัตโนมัติหลังเข้ารหัส หรือวางค่าที่นี่..." />
+            <input id="encDEK" class="mono" placeholder="เลือกจากคลังเวชระเบียนฝั่งซ้าย หรือวางค่าที่นี่..." />
           </div>
           <div class="field">
-            <label for="cipherText">Ciphertext (Base64)</label>
-            <input id="cipherText" class="mono" placeholder="อัปเดตอัตโนมัติหลังเข้ารหัส หรือวางค่าที่นี่..." />
+            <label for="cipherText">Encrypted Patient Record / Ciphertext (Base64)</label>
+            <input id="cipherText" class="mono" placeholder="เลือกจากคลังเวชระเบียนฝั่งซ้าย หรือวางค่าที่นี่..." />
           </div>
 
           <div class="btn-row">
-            <button class="btn-critical" onclick="doDecryptMsg()">ส่งคำขอถอดรหัส (กดปุ่ม Approve บน Pi)</button>
+            <button class="btn-critical" onclick="doDecryptMsg()">ขอเปิดอ่านประวัติผู้ป่วย (กดปุ่ม Approve บน Pi)</button>
+            <button class="btn-sm" onclick="clearDecryptedEHR()">ซ่อนข้อมูลบนหน้าจอ</button>
           </div>
 
-          <div id="decryptResult" class="result-box">ข้อความที่ถอดรหัสกลับมาได้จะแสดงที่นี่</div>
+          <div id="decryptResult" class="result-box">ข้อมูลประวัติผู้ป่วยที่ถอดรหัสแล้วจะแสดงที่นี่หลังได้รับการอนุมัติทางกายภาพ</div>
+          <div id="decryptedEhrCard" style="display:none"></div>
         </div>
       </div>
     </section>
@@ -1054,12 +1139,12 @@
 
           <div class="field-row">
             <div class="field">
-              <label for="dbID">เลขบัตร / คีย์ค้นหา</label>
-              <input id="dbID" class="mono" value="1100200300401" placeholder="1100200300401" />
+              <label for="dbID">เลขบัตรประชาชน / HN ผู้ป่วย</label>
+              <input id="dbID" class="mono" value="HN-6800142" placeholder="HN-6800142 หรือเลขบัตร 13 หลัก" />
             </div>
             <div class="field">
-              <label for="dbNote">ข้อมูลลับของลูกค้า</label>
-              <input id="dbNote" value="สมชาย ยอด 50,000 บาท" placeholder="ข้อมูลลับ" />
+              <label for="dbNote">ข้อมูลเวชระเบียนลับ</label>
+              <input id="dbNote" value="HN-6800142 · นายสมชาย ใจดี · แพ้ยา Penicillin" placeholder="ข้อมูลลับผู้ป่วย" />
             </div>
           </div>
 
@@ -1197,6 +1282,30 @@
     let lastHwSnapshot = null;
 
     let savedDbRows = [];
+    let sampleCaseIdx = 0;
+    const samplePatients = [
+      {
+        hn: 'HN-6800142',
+        dept: 'อายุรกรรม (OPD)',
+        name: 'นายสมชาย ใจดี',
+        allergy: 'แพ้ยา Penicillin · กรุ๊ป O',
+        diagnosis: 'ตรวจพบภาวะความดันโลหิตสูงระดับ 2 (165/100 mmHg) และผลตรวจเลือดเฉพาะทาง สั่งจ่าย Amlodipine 5mg วันละ 1 เม็ด นัดติดตามอาการใน 2 สัปดาห์'
+      },
+      {
+        hn: 'HN-6800289',
+        dept: 'จิตเวช (Psychiatry)',
+        name: 'นางสาวณัฐธิดา รักษ์สุข',
+        allergy: 'ไม่พบประวัติแพ้ยา · กรุ๊ป A',
+        diagnosis: 'อาการนอนไม่หลับเรื้อรังและภาวะวิตกกังวลระดับปานกลาง แนะนำทำ CBT ต่อเนื่องและรับประทานยาตามแพทย์สั่งอย่างเคร่งครัด (ข้อมูลปกปิดระดับสูง)'
+      },
+      {
+        hn: 'HN-6800517',
+        dept: 'โรคติดเชื้อ (ID)',
+        name: 'นายธนพล วัฒนกุล',
+        allergy: 'แพ้ยา Sulfa · กรุ๊ป B',
+        diagnosis: 'ผลตรวจทางห้องปฏิบัติการเฉพาะทางยืนยันการติดเชื้อเรื้อรัง เริ่มแผนการรักษาด้วยยาต้านเฉพาะทางและนัดเจาะเลือดประเมินค่า Viral Load ใน 30 วัน'
+      }
+    ];
     let lastSignature = '';
     let lastPublicKey = '';
 
@@ -1543,8 +1652,15 @@
           return `SEAL -> ${d.state} (Master Key zeroized)`;
         case '/api/encrypt-msg':
           return `ENCRYPT -> DEK: ${short(d.encrypted_dek)} | Cipher: ${short(d.ciphertext)}`;
-        case '/api/decrypt-msg':
+        case '/api/decrypt-msg': {
+          try {
+            const p = JSON.parse(d.plaintext);
+            if (p && p.type === 'hospital_ehr_v1') {
+              return `DECRYPT EHR -> ${p.hn} (${p.patient_name}) [${p.department}]`;
+            }
+          } catch (_) {}
           return `DECRYPT -> Plaintext: "${d.plaintext}"`;
+        }
         case '/api/sign':
           return `SIGN -> Sig: ${short(d.signature)}`;
         case '/api/verify-sign':
@@ -1654,14 +1770,78 @@
       await refreshAll(true);
     }
 
-    async function doEncryptMsg() {
-      const msg = document.getElementById('plainMsg').value;
-      const r = await apiCall('/api/encrypt-msg', { message: msg });
-      if (r.ok) {
-        document.getElementById('encDEK').value = r.data.encrypted_dek;
-        document.getElementById('cipherText').value = r.data.ciphertext;
-        setBox('encryptResult', 'เข้ารหัสข้อความสำเร็จ (ลบ Plaintext DEK แล้ว) — ค่าถูกส่งไปช่องถอดรหัสทางขวาแล้ว', 'ok');
-        setBox('decryptResult', 'พร้อมถอดรหัส: กดปุ่มด้านบนแล้วกด Approve (GPIO 17) บนบอร์ด Raspberry Pi');
+    function fillSamplePatient() {
+      sampleCaseIdx = (sampleCaseIdx + 1) % samplePatients.length;
+      const p = samplePatients[sampleCaseIdx];
+      document.getElementById('ehrHN').value = p.hn;
+      document.getElementById('ehrDept').value = p.dept;
+      document.getElementById('ehrName').value = p.name;
+      document.getElementById('ehrAllergy').value = p.allergy;
+      document.getElementById('ehrDiagnosis').value = p.diagnosis;
+    }
+
+    function clearDecryptedEHR() {
+      const card = document.getElementById('decryptedEhrCard');
+      if (!card) return;
+      card.style.display = 'none';
+      card.innerHTML = '';
+      setBox('decryptResult', 'ซ่อนข้อมูลเวชระเบียนออกจากหน้าจอแล้ว (ข้อมูลใน SQLite ยังคงถูกเข้ารหัสอยู่)');
+    }
+
+    async function doEncryptPatient() {
+      const hn = document.getElementById('ehrHN').value.trim();
+      const dept = document.getElementById('ehrDept').value;
+      const name = document.getElementById('ehrName').value.trim();
+      const allergy = document.getElementById('ehrAllergy').value.trim();
+      const diagnosis = document.getElementById('ehrDiagnosis').value.trim();
+      if (!hn || !name || !diagnosis) {
+        setBox('encryptResult', 'กรุณากรอกรหัส HN, ชื่อผู้ป่วย และผลการวินิจฉัยให้ครบก่อนเข้ารหัส', 'warn');
+        return;
+      }
+
+      const payloadObj = {
+        type: 'hospital_ehr_v1',
+        hn,
+        department: dept,
+        patient_name: name,
+        allergy: allergy || '-',
+        diagnosis,
+        recorded_at: new Date().toLocaleString('th-TH')
+      };
+
+      const r = await apiCall('/api/db-save', {
+        id_number: hn,
+        secret_note: JSON.stringify(payloadObj)
+      });
+      if (r.ok && r.data.row) {
+        document.getElementById('encDEK').value = r.data.row.encrypted_dek;
+        document.getElementById('cipherText').value = r.data.row.ciphertext;
+        clearDecryptedEHR();
+        await loadDbRows();
+        setBox('encryptResult', `เข้ารหัสเวชระเบียน ${hn} และบันทึกเป็นแถว #${r.data.row.id} ลง SQLite สำเร็จ (รวม ${r.data.total_rows} แถว) — ไม่มีข้อมูลดิบเก็บบนดิสก์`, 'ok');
+        setBox('decryptResult', `พร้อมเปิดอ่านเวชระเบียน ${hn} (แถว #${r.data.row.id}): กดปุ่มด้านบนแล้วกด Approve (GPIO 17) บนบอร์ด Raspberry Pi`);
+      } else {
+        setBox('encryptResult', 'ERROR: ' + (r.data.error || 'failed'), 'err');
+      }
+      await refreshAll(true);
+    }
+
+    async function doSearchPatientByHN() {
+      const hn = document.getElementById('ehrHN').value.trim();
+      if (!hn) {
+        setBox('encryptResult', 'กรุณากรอกรหัสผู้ป่วย (HN) ที่ต้องการค้นหา', 'warn');
+        return;
+      }
+      const r = await apiCall('/api/db-search', { id_number: hn });
+      if (r.ok && r.data.found) {
+        const m = r.data.matches[0];
+        document.getElementById('encDEK').value = m.encrypted_dek;
+        document.getElementById('cipherText').value = m.ciphertext;
+        clearDecryptedEHR();
+        setBox('encryptResult', `ค้นหา ${hn} ด้วย Blind Index พบแถว #${m.id} ใน SQLite (รวม ${r.data.total_rows} แถว) — ส่งข้อมูลที่เข้ารหัสไปฝั่งขวาแล้ว`, 'ok');
+        setBox('decryptResult', `โหลดเวชระเบียนแถว #${m.id} (${hn}) แล้ว — กดปุ่มเปิดอ่านและยืนยันที่ปุ่ม Approve (GPIO 17) บน Pi`);
+      } else if (r.ok) {
+        setBox('encryptResult', `ไม่พบเวชระเบียนสำหรับ ${hn} ใน SQLite (${r.data.total_rows} แถว)`, 'warn');
       } else {
         setBox('encryptResult', 'ERROR: ' + (r.data.error || 'failed'), 'err');
       }
@@ -1669,13 +1849,59 @@
     }
 
     async function doDecryptMsg() {
-      logLine('กำลังรอการยืนยันทางกายภาพบน Raspberry Pi (Approve GPIO 17 / พิมพ์ a)...', 'log-warn');
+      logLine('กำลังรอการยืนยันทางกายภาพบน Raspberry Pi เพื่อเปิดอ่านเวชระเบียน (Approve GPIO 17 / พิมพ์ a)...', 'log-warn');
+      const card = document.getElementById('decryptedEhrCard');
+      card.style.display = 'none';
+      card.innerHTML = '';
+
       const r = await apiCall('/api/decrypt-msg', {
         encrypted_dek: document.getElementById('encDEK').value.trim(),
         ciphertext: document.getElementById('cipherText').value.trim()
       }, true);
+
       if (r.ok) {
-        setBox('decryptResult', 'ถอดรหัสสำเร็จ — ข้อความเดิมคือ: "' + r.data.plaintext + '"', 'ok');
+        let parsed = null;
+        try {
+          const obj = JSON.parse(r.data.plaintext);
+          if (obj && obj.type === 'hospital_ehr_v1') parsed = obj;
+        } catch (_) {}
+
+        if (parsed) {
+          setBox('decryptResult', `อนุมัติทางกายภาพสำเร็จ — ถอดรหัสเวชระเบียนผู้ป่วย ${parsed.hn} เรียบร้อยแล้ว`, 'ok');
+          card.innerHTML = `
+            <div class="ehr-card">
+              <div class="ehr-card-head">
+                <span>เวชระเบียนผู้ป่วย (Decrypted Confidential EHR)</span>
+                <span class="mono-cell" style="color:var(--green)">${escapeHtml(parsed.hn)}</span>
+              </div>
+              <div class="ehr-grid">
+                <div>
+                  <div class="ehr-k">ชื่อ-นามสกุลผู้ป่วย</div>
+                  <div class="ehr-v">${escapeHtml(parsed.patient_name)}</div>
+                </div>
+                <div>
+                  <div class="ehr-k">แผนกที่รักษา</div>
+                  <div class="ehr-v">${escapeHtml(parsed.department)}</div>
+                </div>
+                <div>
+                  <div class="ehr-k">ประวัติแพ้ยา / กรุ๊ปเลือด</div>
+                  <div class="ehr-v">${escapeHtml(parsed.allergy)}</div>
+                </div>
+                <div>
+                  <div class="ehr-k">เวลาที่บันทึก</div>
+                  <div class="ehr-v mono-cell">${escapeHtml(parsed.recorded_at)}</div>
+                </div>
+                <div class="ehr-item-full">
+                  <div class="ehr-k">ผลการวินิจฉัยและบันทึกการรักษา</div>
+                  <div class="ehr-v">${escapeHtml(parsed.diagnosis)}</div>
+                </div>
+              </div>
+            </div>
+          `;
+          card.style.display = 'block';
+        } else {
+          setBox('decryptResult', 'ถอดรหัสสำเร็จ — ข้อมูลเดิมคือ: "' + r.data.plaintext + '"', 'ok');
+        }
       } else {
         setBox('decryptResult', 'ถูกปฏิเสธ / ข้อผิดพลาด: ' + (r.data.error || 'failed'), 'err');
       }
@@ -1713,22 +1939,27 @@
     }
 
     function renderMockDbTable() {
-      const tbody = document.getElementById('mockDbBody');
-      if (savedDbRows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="empty-state">ยังไม่มีข้อมูลใน SQLite Encrypted DB</td></tr>';
-        return;
-      }
-      tbody.innerHTML = savedDbRows.map((row, idx) => `
-        <tr>
-          <td class="mono-cell">#${escapeHtml(row.id)}</td>
-          <td class="mono-cell" title="${escapeHtml(row.blind_index)}">${escapeHtml(row.blind_index.slice(0, 14))}...</td>
-          <td class="mono-cell" title="${escapeHtml(row.ciphertext)}">${escapeHtml(row.ciphertext.slice(0, 14))}...</td>
-          <td style="white-space:nowrap; display:flex; gap:6px;">
-            <button class="btn-sm" onclick="sendRowToDecrypt(${idx})">ถอดรหัส</button>
-            <button class="btn-sm btn-danger" onclick="doDBDelete(${Number(row.id)})">ลบ</button>
-          </td>
-        </tr>
-      `).join('');
+      const renderRows = (tbodyId, emptyMsg, loadBtnLabel) => {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody) return;
+        if (savedDbRows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="4" class="empty-state">${emptyMsg}</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = savedDbRows.map((row, idx) => `
+          <tr>
+            <td class="mono-cell">#${escapeHtml(row.id)}</td>
+            <td class="mono-cell" title="${escapeHtml(row.blind_index)}">${escapeHtml(row.blind_index.slice(0, 14))}...</td>
+            <td class="mono-cell" title="${escapeHtml(row.ciphertext)}">${escapeHtml(row.ciphertext.slice(0, 14))}...</td>
+            <td style="white-space:nowrap; display:flex; gap:6px;">
+              <button class="btn-sm" onclick="sendRowToDecrypt(${idx})">${loadBtnLabel}</button>
+              <button class="btn-sm btn-danger" onclick="doDBDelete(${Number(row.id)})">ลบ</button>
+            </td>
+          </tr>
+        `).join('');
+      };
+      renderRows('mockDbBody', 'ยังไม่มีข้อมูลใน SQLite Encrypted DB', 'ถอดรหัส');
+      renderRows('ehrVaultBody', 'ยังไม่มีเวชระเบียนใน SQLite DB — กรอกประวัติแล้วกดปุ่มเข้ารหัสด้านบน', 'เปิดอ่าน');
     }
 
     async function loadDbRows() {
@@ -1752,7 +1983,8 @@
       if (!row) return;
       document.getElementById('encDEK').value = row.encrypted_dek;
       document.getElementById('cipherText').value = row.ciphertext;
-      setBox('decryptResult', `โหลดแถว #${row.id} จาก SQLite Encrypted DB แล้ว — กดปุ่มถอดรหัสและยืนยันที่ปุ่ม Pi เพื่ออ่านข้อมูล`);
+      clearDecryptedEHR();
+      setBox('decryptResult', `โหลดแถว #${row.id} จาก SQLite Encrypted DB แล้ว — กดปุ่มเปิดอ่านและยืนยันที่ปุ่ม Approve (GPIO 17) บน Pi`);
       switchTab('tab-crypto');
     }
 
