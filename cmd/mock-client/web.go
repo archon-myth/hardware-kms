@@ -136,14 +136,19 @@ func newWebHandlerWithDB(kmsClient *http.Client, kmsBase string, store *encrypte
 		var req struct {
 			EncryptedDEK string `json:"encrypted_dek"`
 			Ciphertext   string `json:"ciphertext"`
+			Context      string `json:"context"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeWebJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 			return
 		}
+		ctxLabel := strings.TrimSpace(req.Context)
+		if ctxLabel == "" {
+			ctxLabel = "web-ui-decrypt"
+		}
 		status, body, err := postJSONRaw(kmsClient, kmsBase+"/v1/keys/decrypt", map[string]any{
 			"encrypted_dek": req.EncryptedDEK,
-			"context":       "web-ui-decrypt",
+			"context":       ctxLabel,
 			"nonce":         newNonce(),
 		})
 		if err != nil {
@@ -181,11 +186,16 @@ func newWebHandlerWithDB(kmsClient *http.Client, kmsBase string, store *encrypte
 	mux.HandleFunc("POST /api/sign", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Payload string `json:"payload"`
+			Context string `json:"context"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
+		ctxLabel := strings.TrimSpace(req.Context)
+		if ctxLabel == "" {
+			ctxLabel = "web-ui-sign"
+		}
 		proxyPost(w, kmsClient, kmsBase+"/v1/sign", map[string]any{
 			"payload": base64.StdEncoding.EncodeToString([]byte(req.Payload)),
-			"context": "web-ui-sign",
+			"context": ctxLabel,
 			"nonce":   newNonce(),
 		})
 	})

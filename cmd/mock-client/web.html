@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hardware-Presence KMS — Management Console</title>
+  <title>Hardware-Presence KMS · EMR Vault</title>
   <style>
     :root {
       --bg: #f4f5f7;
@@ -551,7 +551,7 @@
       align-items: center;
     }
 
-    input {
+    input, select {
       width: 100%;
       padding: 9px 11px;
       border: 1px solid var(--border-strong);
@@ -567,7 +567,7 @@
       font-family: var(--font-mono);
       font-size: 12.5px;
     }
-    input:focus {
+    input:focus, select:focus {
       border-color: var(--accent);
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
     }
@@ -722,6 +722,44 @@
     }
     tr:last-child td { border-bottom: none; }
     tr:hover td { background: #f8fafc; }
+    tr.match-row td { background: var(--accent-soft); }
+
+    .emr-preview {
+      border: 1px solid var(--green-border);
+      background: var(--green-bg);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .emr-preview-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .emr-preview-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--green);
+    }
+    .emr-kv {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      gap: 4px 10px;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .emr-k {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .emr-v {
+      font-weight: 500;
+      word-break: break-word;
+    }
 
     .mono-cell {
       font-family: var(--font-mono);
@@ -797,10 +835,10 @@
         </div>
         <div>
           <div class="brand-title">
-            Hardware-Presence KMS
-            <span class="brand-tag">mTLS · Raspberry Pi 3</span>
+            Hardware-Presence KMS · EMR Vault
+            <span class="brand-tag">mTLS · Raspberry Pi 3 · SQLite</span>
           </div>
-          <div class="brand-sub">Volatile RAM Key Management &amp; Cryptographic Signing Appliance</div>
+          <div class="brand-sub">ระบบจัดการกุญแจและเวชระเบียนผู้ป่วยเข้ารหัส (Volatile RAM + Physical Presence)</div>
         </div>
       </div>
 
@@ -909,9 +947,9 @@
 
     <!-- Navigation Tabs -->
     <nav class="tabs" role="tablist">
-      <button class="tab-btn active" role="tab" data-tab="tab-unseal" onclick="switchTab('tab-unseal', this)">1. ปลดล็อกเครื่อง (Unseal)</button>
-      <button class="tab-btn" role="tab" data-tab="tab-crypto" onclick="switchTab('tab-crypto', this)">2. เข้ารหัส &amp; ถอดรหัสข้อความ</button>
-      <button class="tab-btn" role="tab" data-tab="tab-sign-db" onclick="switchTab('tab-sign-db', this)">3. ลายเซ็น &amp; Encrypted DB</button>
+      <button class="tab-btn active" role="tab" data-tab="tab-unseal" onclick="switchTab('tab-unseal', this)">1. ปลดล็อกระบบ (Unseal)</button>
+      <button class="tab-btn" role="tab" data-tab="tab-crypto" onclick="switchTab('tab-crypto', this)">2. เข้ารหัส &amp; ถอดรหัส (DEK)</button>
+      <button class="tab-btn" role="tab" data-tab="tab-sign-db" onclick="switchTab('tab-sign-db', this)">3. เวชระเบียน EMR &amp; ใบรับรองแพทย์</button>
       <button class="tab-btn" role="tab" data-tab="tab-security" onclick="switchTab('tab-security', this)">4. ทดสอบความปลอดภัย</button>
     </nav>
 
@@ -980,8 +1018,8 @@
           </div>
 
           <div class="field">
-            <label for="plainMsg">ข้อความลับที่ต้องการเข้ารหัส</label>
-            <input id="plainMsg" placeholder="เช่น โอนเงิน 50,000 บาท บัญชี 123-456-7890" />
+            <label for="plainMsg">ข้อมูลเวชระเบียน / ข้อความลับที่ต้องการเข้ารหัส</label>
+            <input id="plainMsg" placeholder="เช่น ผู้ป่วย HN-6900142 นายสมชาย ใจดี · แพ้ยา Penicillin · วินิจฉัยความดันโลหิตสูง" />
           </div>
 
           <div class="btn-row">
@@ -1018,76 +1056,106 @@
       </div>
     </section>
 
-    <!-- TAB 3: Digital Signing & Encrypted DB -->
+    <!-- TAB 3: Digital Signing & Encrypted EMR DB -->
     <section id="tab-sign-db" class="tab-panel">
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Ed25519 Digital Signature &amp; Verify</h2>
-              <p class="card-desc">เซ็นรับรองข้อมูลธุรกรรมด้วยกุญแจใน KMS และทดสอบแก้ไขข้อมูลเพื่อพิสูจน์การตรวจจับการปลอมแปลง</p>
+              <h2 class="card-title">เซ็นรับรองใบรับรองแพทย์ / ใบสั่งยา (Ed25519)</h2>
+              <p class="card-desc">เซ็นรับรองเอกสารทางการแพทย์ด้วยกุญแจใน KMS และทดลองแก้ไขข้อมูล (เช่น จำนวนวันลา) เพื่อพิสูจน์การตรวจจับการปลอมแปลง</p>
             </div>
             <span class="policy-pill critical">Critical · GPIO</span>
           </div>
 
           <div class="field">
-            <label for="signPayload">Payload ที่ต้องการเซ็น / ตรวจสอบ</label>
-            <input id="signPayload" class="mono" value="tx=99182&amp;amount=50000" />
+            <label for="signPayload">ข้อมูลใบรับรองแพทย์ / ใบสั่งยา</label>
+            <input id="signPayload" class="mono" value="cert_id=MED-2026-0842&amp;hn=HN-6900142&amp;diagnosis=Hypertension&amp;rest_days=3&amp;doctor=Dr.Somying" />
           </div>
 
           <div class="btn-row">
-            <button class="btn-critical" onclick="doSign()">Sign (ยืนยันที่ปุ่ม Pi)</button>
-            <button class="btn-primary" onclick="doVerifySign()">Verify Signature</button>
+            <button class="btn-critical" onclick="doSign()">เซ็นรับรองแพทย์ (กดปุ่ม Approve บน Pi)</button>
+            <button class="btn-primary" onclick="doVerifySign()">ตรวจสอบลายเซ็น (Verify)</button>
           </div>
 
-          <div id="signResult" class="result-box">กด Sign เพื่อสร้างลายเซ็น จากนั้นลองแก้ตัวเลขแล้วกด Verify เพื่อทดสอบ</div>
+          <div id="signResult" class="result-box">กดเซ็นรับรองแพทย์แล้วกดปุ่ม Approve บน Pi จากนั้นลองแก้ rest_days=3 เป็น 30 แล้วกด Verify เพื่อทดสอบ</div>
         </div>
 
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Blind Index &amp; Encrypted DB Search</h2>
-              <p class="card-desc">เก็บเฉพาะ HMAC-SHA256 Blind Index + Ciphertext ในฐานข้อมูล สามารถค้นหาได้โดยไม่ถอดรหัสทั้งตาราง</p>
+              <h2 class="card-title">เวชระเบียนผู้ป่วยเข้ารหัส (Encrypted EMR · SQLite)</h2>
+              <p class="card-desc">เก็บเฉพาะ HMAC-SHA256 Blind Index + Ciphertext ใน SQLite ค้นหาได้จากเลข HN โดยไม่ต้องถอดรหัสทั้งตาราง และเปิดอ่านได้เมื่อกดปุ่ม Approve บน Pi เท่านั้น</p>
             </div>
             <span class="policy-pill routine">Routine · HMAC</span>
           </div>
 
           <div class="field-row">
             <div class="field">
-              <label for="dbID">เลขบัตร / คีย์ค้นหา</label>
-              <input id="dbID" class="mono" value="1100200300401" placeholder="1100200300401" />
+              <label for="dbID">เลข HN / บัตรประชาชน (Blind Index Key)</label>
+              <input id="dbID" class="mono" value="HN-6900142" placeholder="HN-6900142" />
             </div>
             <div class="field">
-              <label for="dbNote">ข้อมูลลับของลูกค้า</label>
-              <input id="dbNote" value="สมชาย ยอด 50,000 บาท" placeholder="ข้อมูลลับ" />
+              <label for="emrName">ชื่อ-นามสกุลผู้ป่วย</label>
+              <input id="emrName" value="นายสมชาย ใจดี" placeholder="ชื่อ-นามสกุล" />
             </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="emrDept">แผนก / คลินิก</label>
+              <select id="emrDept">
+                <option value="อายุรกรรม (OPD)" selected>อายุรกรรม (OPD)</option>
+                <option value="ฉุกเฉิน (ER)">ฉุกเฉิน (ER)</option>
+                <option value="กุมารเวชกรรม">กุมารเวชกรรม</option>
+                <option value="ศัลยกรรม">ศัลยกรรม</option>
+                <option value="สูติ-นรีเวช">สูติ-นรีเวช</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="emrDoctor">แพทย์ผู้รักษา</label>
+              <input id="emrDoctor" value="พญ.สมหญิง รักษาดี" placeholder="ชื่อแพทย์" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="emrDiag">ผลการวินิจฉัยและอาการ</label>
+            <input id="emrDiag" value="ความดันโลหิตสูง (Hypertension Stage 2) · BP 158/96 mmHg" placeholder="วินิจฉัยโรคและอาการ" />
+          </div>
+
+          <div class="field">
+            <label for="emrMed">ประวัติแพ้ยา / ยาที่สั่งจ่าย</label>
+            <input id="emrMed" value="แพ้ยา Penicillin · จ่าย Amlodipine 5mg วันละ 1 เม็ด" placeholder="ประวัติแพ้ยาและรายการยา" />
           </div>
 
           <div class="btn-row">
-            <button class="btn-accent" onclick="doDBSave()">บันทึกเข้ารหัสลง SQLite DB</button>
-            <button onclick="doDBSearch()">ค้นหาด้วย Blind Index</button>
+            <button class="btn-accent" onclick="doDBSave()">บันทึกเวชระเบียนลง SQLite</button>
+            <button onclick="doDBSearch()">ค้นหาด้วย HN (Blind Index)</button>
+            <button onclick="cycleEmrSample()">เติมตัวอย่างผู้ป่วยถัดไป</button>
             <button onclick="loadDbRows()">รีเฟรชตาราง</button>
           </div>
 
-          <div id="blindResult" class="result-box">ลองบันทึกข้อมูลลง SQLite DB แล้วสังเกตว่าในตารางด้านล่างไม่มี Plaintext เก็บอยู่เลย</div>
+          <div id="blindResult" class="result-box">ลองบันทึกเวชระเบียนลง SQLite แล้วสังเกตว่าในตารางไม่มีชื่อผู้ป่วยหรือผลวินิจฉัยแบบ Plaintext เก็บอยู่เลย</div>
 
-          <div id="dbPathHint" class="card-desc mono" style="margin-top:8px; margin-bottom:6px; font-size:11px;">SQLite: data/encrypted.db</div>
+          <div id="dbPathHint" class="card-desc mono" style="margin-top:4px; font-size:11px;">SQLite: data/encrypted.db</div>
 
-          <div class="table-wrap" style="max-height: 165px;">
+          <div class="table-wrap" style="max-height: 175px;">
             <table>
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Blind Index (HMAC)</th>
-                  <th>Ciphertext</th>
+                  <th>Blind Index (HN Hash)</th>
+                  <th>Ciphertext (AES-GCM)</th>
                   <th>จัดการ</th>
                 </tr>
               </thead>
               <tbody id="mockDbBody">
-                <tr><td colspan="4" class="empty-state">ยังไม่มีข้อมูลใน SQLite Encrypted DB</td></tr>
+                <tr><td colspan="4" class="empty-state">ยังไม่มีเวชระเบียนใน SQLite Encrypted DB</td></tr>
               </tbody>
             </table>
           </div>
+
+          <div id="emrDecryptedBox" style="display:none"></div>
         </div>
       </div>
     </section>
@@ -1672,23 +1740,38 @@
       logLine('กำลังรอการยืนยันทางกายภาพบน Raspberry Pi (Approve GPIO 17 / พิมพ์ a)...', 'log-warn');
       const r = await apiCall('/api/decrypt-msg', {
         encrypted_dek: document.getElementById('encDEK').value.trim(),
-        ciphertext: document.getElementById('cipherText').value.trim()
+        ciphertext: document.getElementById('cipherText').value.trim(),
+        context: 'web-ui-decrypt'
       }, true);
       if (r.ok) {
-        setBox('decryptResult', 'ถอดรหัสสำเร็จ — ข้อความเดิมคือ: "' + r.data.plaintext + '"', 'ok');
+        const formatted = formatPlaintextSummary(r.data.plaintext);
+        setBox('decryptResult', 'ถอดรหัสสำเร็จ — ' + formatted, 'ok');
       } else {
         setBox('decryptResult', 'ถูกปฏิเสธ / ข้อผิดพลาด: ' + (r.data.error || 'failed'), 'err');
       }
       await refreshAll(true);
     }
 
+    function formatPlaintextSummary(raw) {
+      try {
+        const obj = JSON.parse(raw);
+        if (obj && typeof obj === 'object' && (obj.hn || obj.patient_name || obj.diagnosis)) {
+          return `[${obj.hn || '-'}] ${obj.patient_name || '-'} (${obj.department || '-'}) | แพทย์: ${obj.doctor || '-'} | วินิจฉัย: ${obj.diagnosis || '-'} | ยา/แพ้ยา: ${obj.medication || '-'}`;
+        }
+      } catch (_) {}
+      return 'ข้อความเดิมคือ: "' + raw + '"';
+    }
+
     async function doSign() {
-      logLine('กำลังส่งคำขอ Ed25519 Sign... รอกดปุ่ม Approve/Deny บน Raspberry Pi...', 'log-warn');
-      const r = await apiCall('/api/sign', { payload: document.getElementById('signPayload').value }, true);
+      logLine('กำลังส่งคำขอ Ed25519 Sign ใบรับรองแพทย์... รอกดปุ่ม Approve/Deny บน Raspberry Pi...', 'log-warn');
+      const r = await apiCall('/api/sign', {
+        payload: document.getElementById('signPayload').value,
+        context: 'emr-med-cert-sign'
+      }, true);
       if (r.ok) {
         lastSignature = r.data.signature;
         lastPublicKey = r.data.public_key;
-        setBox('signResult', 'ลงลายมือชื่อสำเร็จ (Signature: ' + r.data.signature.slice(0, 28) + '...) — กด Verify หรือทดลองแก้ตัวเลขแล้วกด Verify', 'ok');
+        setBox('signResult', 'ลงลายมือชื่อรับรองแพทย์สำเร็จ (Signature: ' + r.data.signature.slice(0, 28) + '...) — กด Verify หรือทดลองแก้ rest_days แล้วกด Verify', 'ok');
       } else {
         setBox('signResult', 'ถูกปฏิเสธ / ข้อผิดพลาด: ' + (r.data.error || 'failed'), 'err');
       }
@@ -1697,7 +1780,7 @@
 
     async function doVerifySign() {
       if (!lastSignature || !lastPublicKey) {
-        setBox('signResult', 'กรุณากดปุ่ม Sign เพื่อสร้างลายเซ็นก่อนตรวจสอบ', 'warn');
+        setBox('signResult', 'กรุณากดปุ่มเซ็นรับรองแพทย์ก่อนตรวจสอบ', 'warn');
         return;
       }
       const r = await apiCall('/api/verify-sign', {
@@ -1706,29 +1789,73 @@
         public_key: lastPublicKey
       });
       if (r.ok && r.data.valid) {
-        setBox('signResult', 'VALID SIGNATURE — ข้อมูลตรงกับลายเซ็นจาก KMS 100% ไม่ถูกแก้ไข', 'ok');
+        setBox('signResult', 'VALID SIGNATURE — ใบรับรองแพทย์ถูกต้องตามลายเซ็นจาก KMS 100% ไม่ถูกแก้ไข', 'ok');
       } else {
-        setBox('signResult', 'INVALID SIGNATURE — ตรวจพบว่าข้อมูลถูกแก้ไขหรือปลอมแปลง!', 'err');
+        setBox('signResult', 'INVALID SIGNATURE — ตรวจพบว่าข้อมูลใบรับรองแพทย์ถูกแก้ไขหรือปลอมแปลง!', 'err');
       }
+    }
+
+    const emrSamples = [
+      {
+        hn: 'HN-6900142',
+        name: 'นายสมชาย ใจดี',
+        dept: 'อายุรกรรม (OPD)',
+        doctor: 'พญ.สมหญิง รักษาดี',
+        diag: 'ความดันโลหิตสูง (Hypertension Stage 2) · BP 158/96 mmHg',
+        med: 'แพ้ยา Penicillin · จ่าย Amlodipine 5mg วันละ 1 เม็ด'
+      },
+      {
+        hn: 'HN-6900205',
+        name: 'น.ส.สุนิสา สุขสันต์',
+        dept: 'ฉุกเฉิน (ER)',
+        doctor: 'นพ.กิตติ เวชกรรม',
+        diag: 'ไข้หวัดใหญ่สายพันธุ์ A · ไข้ 39.2°C ปวดเมื่อยกล้ามเนื้อ',
+        med: 'ไม่มีประวัติแพ้ยา · จ่าย Oseltamivir 75mg + Paracetamol 500mg'
+      },
+      {
+        hn: 'HN-6900319',
+        name: 'ด.ช.ปิติ รักเรียน',
+        dept: 'กุมารเวชกรรม',
+        doctor: 'พญ.ณัฐธิดา กุมารแพทย์',
+        diag: 'หลอดลมอักเสบเฉียบพลัน (Acute Bronchitis)',
+        med: 'แพ้ยากลุ่ม Sulfa · จ่ายยาขยายหลอดลมและพ่นยาตามอาการ'
+      }
+    ];
+    let emrSampleIdx = 0;
+    let matchedRowIds = new Set();
+
+    function cycleEmrSample() {
+      emrSampleIdx = (emrSampleIdx + 1) % emrSamples.length;
+      const s = emrSamples[emrSampleIdx];
+      document.getElementById('dbID').value = s.hn;
+      document.getElementById('emrName').value = s.name;
+      document.getElementById('emrDept').value = s.dept;
+      document.getElementById('emrDoctor').value = s.doctor;
+      document.getElementById('emrDiag').value = s.diag;
+      document.getElementById('emrMed').value = s.med;
+      setBox('blindResult', `เติมข้อมูลตัวอย่าง ${s.hn} (${s.name}) แล้ว — กด "บันทึกเวชระเบียนลง SQLite" เพื่อเข้ารหัสเก็บได้เลย`);
     }
 
     function renderMockDbTable() {
       const tbody = document.getElementById('mockDbBody');
       if (savedDbRows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="empty-state">ยังไม่มีข้อมูลใน SQLite Encrypted DB</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-state">ยังไม่มีเวชระเบียนใน SQLite Encrypted DB</td></tr>';
         return;
       }
-      tbody.innerHTML = savedDbRows.map((row, idx) => `
-        <tr>
+      tbody.innerHTML = savedDbRows.map((row, idx) => {
+        const cls = matchedRowIds.has(Number(row.id)) ? ' class="match-row"' : '';
+        return `
+        <tr${cls}>
           <td class="mono-cell">#${escapeHtml(row.id)}</td>
           <td class="mono-cell" title="${escapeHtml(row.blind_index)}">${escapeHtml(row.blind_index.slice(0, 14))}...</td>
           <td class="mono-cell" title="${escapeHtml(row.ciphertext)}">${escapeHtml(row.ciphertext.slice(0, 14))}...</td>
           <td style="white-space:nowrap; display:flex; gap:6px;">
-            <button class="btn-sm" onclick="sendRowToDecrypt(${idx})">ถอดรหัส</button>
+            <button class="btn-sm btn-critical" onclick="decryptDbRow(${idx})">เปิดอ่าน (Pi)</button>
             <button class="btn-sm btn-danger" onclick="doDBDelete(${Number(row.id)})">ลบ</button>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
 
     async function loadDbRows() {
@@ -1739,7 +1866,7 @@
         savedDbRows = data.rows || [];
         const hint = document.getElementById('dbPathHint');
         if (hint) {
-          hint.textContent = `SQLite: ${data.db_path || 'data/encrypted.db'} (${data.total_rows ?? savedDbRows.length} แถว)`;
+          hint.textContent = `SQLite: ${data.db_path || 'data/encrypted.db'} (${data.total_rows ?? savedDbRows.length} เวชระเบียน)`;
         }
         renderMockDbTable();
       } catch (e) {
@@ -1747,23 +1874,110 @@
       }
     }
 
-    function sendRowToDecrypt(idx) {
+    function hideEmrDecrypted() {
+      const box = document.getElementById('emrDecryptedBox');
+      if (box) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+      }
+    }
+
+    function renderEmrDecrypted(row, rawPlaintext) {
+      const box = document.getElementById('emrDecryptedBox');
+      if (!box) return;
+      let parsed = null;
+      try {
+        const obj = JSON.parse(rawPlaintext);
+        if (obj && typeof obj === 'object' && (obj.hn || obj.patient_name || obj.diagnosis)) {
+          parsed = obj;
+        }
+      } catch (_) {}
+
+      if (parsed) {
+        box.innerHTML = `
+          <div class="emr-preview">
+            <div class="emr-preview-head">
+              <span class="emr-preview-title">เวชระเบียนผู้ป่วย (ถอดรหัสแล้ว — แถว #${escapeHtml(row.id)})</span>
+              <button class="btn-sm" onclick="hideEmrDecrypted()">ซ่อนข้อมูลผู้ป่วย</button>
+            </div>
+            <div class="emr-kv">
+              <div class="emr-k">เลข HN / บัตร:</div><div class="emr-v mono">${escapeHtml(parsed.hn || '-')}</div>
+              <div class="emr-k">ชื่อ-นามสกุล:</div><div class="emr-v">${escapeHtml(parsed.patient_name || '-')}</div>
+              <div class="emr-k">แผนก / คลินิก:</div><div class="emr-v">${escapeHtml(parsed.department || '-')}</div>
+              <div class="emr-k">แพทย์ผู้รักษา:</div><div class="emr-v">${escapeHtml(parsed.doctor || '-')}</div>
+              <div class="emr-k">ผลการวินิจฉัย:</div><div class="emr-v">${escapeHtml(parsed.diagnosis || '-')}</div>
+              <div class="emr-k">แพ้ยา / ยาที่จ่าย:</div><div class="emr-v">${escapeHtml(parsed.medication || '-')}</div>
+              <div class="emr-k">บันทึกเวลา:</div><div class="emr-v mono">${escapeHtml(row.created_at || parsed.recorded_at || '-')}</div>
+            </div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="emr-preview">
+            <div class="emr-preview-head">
+              <span class="emr-preview-title">ข้อมูลที่ถอดรหัสแล้ว (แถว #${escapeHtml(row.id)})</span>
+              <button class="btn-sm" onclick="hideEmrDecrypted()">ซ่อนข้อมูล</button>
+            </div>
+            <div class="mono" style="font-size:12.5px;">${escapeHtml(rawPlaintext)}</div>
+          </div>
+        `;
+      }
+      box.style.display = 'block';
+    }
+
+    async function decryptDbRow(idx) {
       const row = savedDbRows[idx];
       if (!row) return;
       document.getElementById('encDEK').value = row.encrypted_dek;
       document.getElementById('cipherText').value = row.ciphertext;
-      setBox('decryptResult', `โหลดแถว #${row.id} จาก SQLite Encrypted DB แล้ว — กดปุ่มถอดรหัสและยืนยันที่ปุ่ม Pi เพื่ออ่านข้อมูล`);
-      switchTab('tab-crypto');
+      logLine(`ขอเปิดอ่านเวชระเบียนแถว #${row.id}... รอกดปุ่ม Approve (GPIO 17) บน Raspberry Pi`, 'log-warn');
+      setBox('blindResult', `กำลังรอการยืนยันทางกายภาพ (กดปุ่ม Approve GPIO 17 บนบอร์ด Pi) เพื่อถอดรหัสแถว #${row.id}...`, 'warn');
+
+      const r = await apiCall('/api/decrypt-msg', {
+        encrypted_dek: row.encrypted_dek,
+        ciphertext: row.ciphertext,
+        context: `emr-read-row-${row.id}`
+      }, true);
+
+      if (r.ok) {
+        renderEmrDecrypted(row, r.data.plaintext);
+        setBox('blindResult', `อนุญาตเปิดอ่านเวชระเบียนแถว #${row.id} สำเร็จ (บันทึก Audit Log แล้ว)`, 'ok');
+      } else {
+        hideEmrDecrypted();
+        setBox('blindResult', `ปฏิเสธการเข้าถึงเวชระเบียนแถว #${row.id}: ${r.data.error || 'denied'}`, 'err');
+      }
+      await refreshAll(true);
     }
 
     async function doDBSave() {
+      const hn = document.getElementById('dbID').value.trim();
+      const patientName = document.getElementById('emrName').value.trim();
+      const department = document.getElementById('emrDept').value;
+      const doctor = document.getElementById('emrDoctor').value.trim();
+      const diagnosis = document.getElementById('emrDiag').value.trim();
+      const medication = document.getElementById('emrMed').value.trim();
+      if (!hn || !patientName || !diagnosis) {
+        setBox('blindResult', 'กรุณากรอกเลข HN, ชื่อผู้ป่วย และผลการวินิจฉัยให้ครบครับ', 'warn');
+        return;
+      }
+      const emrPayload = JSON.stringify({
+        hn,
+        patient_name: patientName,
+        department,
+        doctor,
+        diagnosis,
+        medication,
+        recorded_at: new Date().toISOString()
+      });
       const r = await apiCall('/api/db-save', {
-        id_number: document.getElementById('dbID').value.trim(),
-        secret_note: document.getElementById('dbNote').value
+        id_number: hn,
+        secret_note: emrPayload
       });
       if (r.ok && r.data.row) {
+        matchedRowIds = new Set([Number(r.data.row.id)]);
+        hideEmrDecrypted();
         await loadDbRows();
-        setBox('blindResult', `บันทึกแถว #${r.data.row.id} ลง SQLite สำเร็จ (รวม ${r.data.total_rows} แถว) — เก็บเฉพาะ Blind Index และ Ciphertext ไม่มี Plaintext`, 'ok');
+        setBox('blindResult', `เข้ารหัสเวชระเบียนแถว #${r.data.row.id} ลง SQLite สำเร็จ (รวม ${r.data.total_rows} แถว) — ไม่มีข้อมูลผู้ป่วยแบบ Plaintext ใน DB`, 'ok');
       } else {
         setBox('blindResult', 'ERROR: ' + (r.data.error || 'failed'), 'err');
       }
@@ -1775,8 +1989,10 @@
         const res = await fetch('/api/db-rows/' + encodeURIComponent(id), { method: 'DELETE' });
         const data = await res.json();
         if (res.ok) {
+          matchedRowIds.delete(Number(id));
+          hideEmrDecrypted();
           logLine(`DB DELETE #${id} -> HTTP ${res.status} (เหลือ ${data.total_rows} แถว)`, 'log-ok');
-          setBox('blindResult', `ลบแถว #${id} ออกจาก SQLite DB แล้ว (เหลือ ${data.total_rows} แถว)`, 'warn');
+          setBox('blindResult', `ลบเวชระเบียนแถว #${id} ออกจาก SQLite DB แล้ว (เหลือ ${data.total_rows} แถว)`, 'warn');
           await loadDbRows();
         } else {
           logLine(`/api/db-rows/${id} -> HTTP ${res.status} ERROR: ${data.error || 'delete failed'}`, 'log-err');
@@ -1793,11 +2009,15 @@
       });
       if (r.ok && r.data.found) {
         const m = r.data.matches[0];
+        matchedRowIds = new Set(r.data.matches.map(x => Number(x.id)));
         document.getElementById('encDEK').value = m.encrypted_dek;
         document.getElementById('cipherText').value = m.ciphertext;
-        setBox('blindResult', `พบข้อมูลแถว #${m.id} จาก ${r.data.total_rows} แถว (ส่ง Encrypted DEK + Ciphertext ไปแท็บ "เข้ารหัส & ถอดรหัส" แล้ว)`, 'ok');
+        renderMockDbTable();
+        setBox('blindResult', `พบเวชระเบียน ${r.data.matches.length} รายการ (ล่าสุดแถว #${m.id} จาก ${r.data.total_rows} แถว) — กดปุ่ม "เปิดอ่าน (Pi)" ในตารางเพื่อถอดรหัสดูประวัติผู้ป่วย`, 'ok');
       } else if (r.ok) {
-        setBox('blindResult', `ไม่พบข้อมูลที่ตรงกับ Blind Index นี้ใน ${r.data.total_rows} แถว`, 'warn');
+        matchedRowIds = new Set();
+        renderMockDbTable();
+        setBox('blindResult', `ไม่พบเวชระเบียนที่ตรงกับ Blind Index นี้ใน ${r.data.total_rows} แถว`, 'warn');
       } else {
         setBox('blindResult', 'ERROR: ' + (r.data.error || 'failed'), 'err');
       }
