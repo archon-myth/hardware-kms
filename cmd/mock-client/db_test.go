@@ -167,7 +167,30 @@ func TestWebUISQLiteDBEndpoints(t *testing.T) {
 		t.Fatalf("ciphertext leaked plaintext secret")
 	}
 
-	// 2. List persisted rows via GET /api/db-rows.
+	// 2. Check topology endpoint GET /api/info.
+	infoResp, err := http.Get(webTS.URL + "/api/info")
+	if err != nil {
+		t.Fatalf("GET /api/info: %v", err)
+	}
+	defer infoResp.Body.Close()
+	if infoResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/info status=%d", infoResp.StatusCode)
+	}
+	var infoOut struct {
+		AppHost   string `json:"app_host"`
+		AppOS     string `json:"app_os"`
+		KMSTarget string `json:"kms_target"`
+		DBPath    string `json:"db_path"`
+		SplitMode bool   `json:"split_mode"`
+	}
+	if err := json.NewDecoder(infoResp.Body).Decode(&infoOut); err != nil {
+		t.Fatalf("decode info response: %v", err)
+	}
+	if infoOut.AppHost == "" || infoOut.AppOS == "" || infoOut.KMSTarget != kmsTS.URL || infoOut.DBPath != dbFile {
+		t.Fatalf("unexpected info output: %+v", infoOut)
+	}
+
+	// 3. List persisted rows via GET /api/db-rows.
 	listResp, err := http.Get(webTS.URL + "/api/db-rows")
 	if err != nil {
 		t.Fatalf("GET /api/db-rows: %v", err)

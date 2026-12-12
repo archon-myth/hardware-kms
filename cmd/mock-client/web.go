@@ -10,6 +10,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -25,9 +29,17 @@ func runWebUI(kmsClient *http.Client, kmsBase, listenAddr, dbPath string) {
 	}
 	defer store.Close()
 
+	absDB := store.Path()
+	if absDB != ":memory:" {
+		if p, err := filepath.Abs(absDB); err == nil {
+			absDB = p
+		}
+	}
+
 	mux := newWebHandlerWithDB(kmsClient, kmsBase, store)
-	fmt.Printf("\n[Web UI] Open http://localhost%s (or http://kms.local%s) in your browser\n", listenAddr, listenAddr)
-	fmt.Printf("[Web UI] SQLite DB: %s\n", store.Path())
+	fmt.Printf("\n[App Server] Web UI:     http://localhost%s\n", listenAddr)
+	fmt.Printf("[App Server] SQLite DB:  %s\n", absDB)
+	fmt.Printf("[App Server] KMS Vault:  %s (mTLS)\n", kmsBase)
 	log.Fatal(http.ListenAndServe(listenAddr, mux))
 }
 
@@ -54,6 +66,31 @@ func newWebHandlerWithDB(kmsClient *http.Client, kmsBase string, store *encrypte
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(data)
+	})
+
+	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
+		hostname, err := os.Hostname()
+		if err != nil || hostname == "" {
+			hostname = "app-server"
+		}
+		splitMode := false
+		if u, err := url.Parse(kmsBase); err == nil {
+			h := strings.ToLower(u.Hostname())
+			splitMode = h != "" && h != "localhost" && h != "127.0.0.1" && h != "::1"
+		}
+		dbLoc := store.Path()
+		if dbLoc != ":memory:" {
+			if p, err := filepath.Abs(dbLoc); err == nil {
+				dbLoc = p
+			}
+		}
+		writeWebJSON(w, http.StatusOK, map[string]any{
+			"app_host":   hostname,
+			"app_os":     runtime.GOOS + "/" + runtime.GOARCH,
+			"kms_target": kmsBase,
+			"db_path":    dbLoc,
+			"split_mode": splitMode,
+		})
 	})
 
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
