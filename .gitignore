@@ -10,3 +10,6 @@ certs/*.crt
 certs/*.csr
 certs/*.srl
 logs/*.ndjson
+data/*.db
+data/*.db-wal
+data/*.db-shm

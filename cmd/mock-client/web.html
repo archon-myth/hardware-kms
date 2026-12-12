@@ -1064,11 +1064,14 @@
           </div>
 
           <div class="btn-row">
-            <button class="btn-accent" onclick="doDBSave()">บันทึกเข้ารหัสลง Mock DB</button>
+            <button class="btn-accent" onclick="doDBSave()">บันทึกเข้ารหัสลง SQLite DB</button>
             <button onclick="doDBSearch()">ค้นหาด้วย Blind Index</button>
+            <button onclick="loadDbRows()">รีเฟรชตาราง</button>
           </div>
 
-          <div id="blindResult" class="result-box">ลองบันทึกข้อมูลลง DB แล้วสังเกตว่าในตารางด้านล่างไม่มี Plaintext เก็บอยู่เลย</div>
+          <div id="blindResult" class="result-box">ลองบันทึกข้อมูลลง SQLite DB แล้วสังเกตว่าในตารางด้านล่างไม่มี Plaintext เก็บอยู่เลย</div>
+
+          <div id="dbPathHint" class="card-desc mono" style="margin-top:8px; margin-bottom:6px; font-size:11px;">SQLite: data/encrypted.db</div>
 
           <div class="table-wrap" style="max-height: 165px;">
             <table>
@@ -1077,11 +1080,11 @@
                   <th>#</th>
                   <th>Blind Index (HMAC)</th>
                   <th>Ciphertext</th>
-                  <th></th>
+                  <th>จัดการ</th>
                 </tr>
               </thead>
               <tbody id="mockDbBody">
-                <tr><td colspan="4" class="empty-state">ยังไม่มีข้อมูลใน Mock Encrypted DB</td></tr>
+                <tr><td colspan="4" class="empty-state">ยังไม่มีข้อมูลใน SQLite Encrypted DB</td></tr>
               </tbody>
             </table>
           </div>
@@ -1712,7 +1715,7 @@
     function renderMockDbTable() {
       const tbody = document.getElementById('mockDbBody');
       if (savedDbRows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="empty-state">ยังไม่มีข้อมูลใน Mock Encrypted DB</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-state">ยังไม่มีข้อมูลใน SQLite Encrypted DB</td></tr>';
         return;
       }
       tbody.innerHTML = savedDbRows.map((row, idx) => `
@@ -1720,9 +1723,28 @@
           <td class="mono-cell">#${escapeHtml(row.id)}</td>
           <td class="mono-cell" title="${escapeHtml(row.blind_index)}">${escapeHtml(row.blind_index.slice(0, 14))}...</td>
           <td class="mono-cell" title="${escapeHtml(row.ciphertext)}">${escapeHtml(row.ciphertext.slice(0, 14))}...</td>
-          <td><button class="btn-sm" onclick="sendRowToDecrypt(${idx})">ถอดรหัส</button></td>
+          <td style="white-space:nowrap; display:flex; gap:6px;">
+            <button class="btn-sm" onclick="sendRowToDecrypt(${idx})">ถอดรหัส</button>
+            <button class="btn-sm btn-danger" onclick="doDBDelete(${Number(row.id)})">ลบ</button>
+          </td>
         </tr>
       `).join('');
+    }
+
+    async function loadDbRows() {
+      try {
+        const res = await fetch('/api/db-rows');
+        const data = await res.json();
+        if (!res.ok) return;
+        savedDbRows = data.rows || [];
+        const hint = document.getElementById('dbPathHint');
+        if (hint) {
+          hint.textContent = `SQLite: ${data.db_path || 'data/encrypted.db'} (${data.total_rows ?? savedDbRows.length} แถว)`;
+        }
+        renderMockDbTable();
+      } catch (e) {
+        // ignore transient errors
+      }
     }
 
     function sendRowToDecrypt(idx) {
@@ -1730,7 +1752,7 @@
       if (!row) return;
       document.getElementById('encDEK').value = row.encrypted_dek;
       document.getElementById('cipherText').value = row.ciphertext;
-      setBox('decryptResult', `โหลดแถว #${row.id} จาก Mock Encrypted DB แล้ว — กดปุ่มถอดรหัสและยืนยันที่ปุ่ม Pi เพื่ออ่านข้อมูล`);
+      setBox('decryptResult', `โหลดแถว #${row.id} จาก SQLite Encrypted DB แล้ว — กดปุ่มถอดรหัสและยืนยันที่ปุ่ม Pi เพื่ออ่านข้อมูล`);
       switchTab('tab-crypto');
     }
 
@@ -1740,13 +1762,29 @@
         secret_note: document.getElementById('dbNote').value
       });
       if (r.ok && r.data.row) {
-        savedDbRows.push(r.data.row);
-        renderMockDbTable();
-        setBox('blindResult', `บันทึกแถว #${r.data.row.id} สำเร็จ (รวม ${r.data.total_rows} แถว) — เก็บเฉพาะ Blind Index และ Ciphertext ไม่มี Plaintext`, 'ok');
+        await loadDbRows();
+        setBox('blindResult', `บันทึกแถว #${r.data.row.id} ลง SQLite สำเร็จ (รวม ${r.data.total_rows} แถว) — เก็บเฉพาะ Blind Index และ Ciphertext ไม่มี Plaintext`, 'ok');
       } else {
         setBox('blindResult', 'ERROR: ' + (r.data.error || 'failed'), 'err');
       }
       await refreshAll(true);
+    }
+
+    async function doDBDelete(id) {
+      try {
+        const res = await fetch('/api/db-rows/' + encodeURIComponent(id), { method: 'DELETE' });
+        const data = await res.json();
+        if (res.ok) {
+          logLine(`DB DELETE #${id} -> HTTP ${res.status} (เหลือ ${data.total_rows} แถว)`, 'log-ok');
+          setBox('blindResult', `ลบแถว #${id} ออกจาก SQLite DB แล้ว (เหลือ ${data.total_rows} แถว)`, 'warn');
+          await loadDbRows();
+        } else {
+          logLine(`/api/db-rows/${id} -> HTTP ${res.status} ERROR: ${data.error || 'delete failed'}`, 'log-err');
+          setBox('blindResult', 'ERROR: ' + (data.error || 'delete failed'), 'err');
+        }
+      } catch (e) {
+        logLine(`/api/db-rows/${id} -> ERROR: ${e}`, 'log-err');
+      }
     }
 
     async function doDBSearch() {
@@ -1809,6 +1847,7 @@
 
     connectHardwareStream();
     refreshAll(false);
+    loadDbRows();
     setInterval(() => refreshAll(true), 5000);
   </script>
 </body>

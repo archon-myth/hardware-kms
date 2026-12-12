@@ -10,35 +10,41 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
-
-type mockDBRow struct {
-	ID           int    `json:"id"`
-	BlindIndex   string `json:"blind_index"`
-	EncryptedDEK string `json:"encrypted_dek"`
-	Ciphertext   string `json:"ciphertext"`
-}
 
 //go:embed web.html
 var webFS embed.FS
 
-func runWebUI(kmsClient *http.Client, kmsBase, listenAddr string) {
-	mux := newWebHandler(kmsClient, kmsBase)
+func runWebUI(kmsClient *http.Client, kmsBase, listenAddr, dbPath string) {
+	store, err := openEncryptedDB(dbPath)
+	if err != nil {
+		log.Fatalf("open sqlite db %s: %v", dbPath, err)
+	}
+	defer store.Close()
+
+	mux := newWebHandlerWithDB(kmsClient, kmsBase, store)
 	fmt.Printf("\n[Web UI] Open http://localhost%s (or http://kms.local%s) in your browser\n", listenAddr, listenAddr)
+	fmt.Printf("[Web UI] SQLite DB: %s\n", store.Path())
 	log.Fatal(http.ListenAndServe(listenAddr, mux))
 }
 
 func newWebHandler(kmsClient *http.Client, kmsBase string) http.Handler {
+	store, err := openEncryptedDB(":memory:")
+	if err != nil {
+		log.Fatalf("open in-memory sqlite db: %v", err)
+	}
+	return newWebHandlerWithDB(kmsClient, kmsBase, store)
+}
+
+func newWebHandlerWithDB(kmsClient *http.Client, kmsBase string, store *encryptedDBStore) http.Handler {
 	mux := http.NewServeMux()
 	sseClient := &http.Client{
 		Transport: kmsClient.Transport,
 		Timeout:   0, // SSE stream stays open until client disconnects or server shuts down
 	}
-	var dbMu sync.Mutex
-	var mockDB []mockDBRow
 
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) {
 		data, err := webFS.ReadFile("web.html")
@@ -347,19 +353,49 @@ func newWebHandler(kmsClient *http.Client, kmsBase string) http.Handler {
 			return
 		}
 
-		dbMu.Lock()
-		row := mockDBRow{
-			ID:           len(mockDB) + 1,
-			BlindIndex:   idxResp.Index,
-			EncryptedDEK: dekResp.EncryptedDEK,
-			Ciphertext:   base64.StdEncoding.EncodeToString(ct),
+		row, total, err := store.Insert(idxResp.Index, dekResp.EncryptedDEK, base64.StdEncoding.EncodeToString(ct))
+		if err != nil {
+			writeWebJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
 		}
-		mockDB = append(mockDB, row)
-		total := len(mockDB)
-		dbMu.Unlock()
 
 		writeWebJSON(w, http.StatusOK, map[string]any{
 			"row":        row,
+			"total_rows": total,
+		})
+	})
+
+	mux.HandleFunc("GET /api/db-rows", func(w http.ResponseWriter, _ *http.Request) {
+		rows, err := store.ListAll()
+		if err != nil {
+			writeWebJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeWebJSON(w, http.StatusOK, map[string]any{
+			"db_path":    store.Path(),
+			"total_rows": len(rows),
+			"rows":       rows,
+		})
+	})
+
+	mux.HandleFunc("DELETE /api/db-rows/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || id <= 0 {
+			writeWebJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid row id"})
+			return
+		}
+		deleted, total, err := store.DeleteByID(id)
+		if err != nil {
+			writeWebJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if !deleted {
+			writeWebJSON(w, http.StatusNotFound, map[string]string{"error": "row not found"})
+			return
+		}
+		writeWebJSON(w, http.StatusOK, map[string]any{
+			"deleted":    true,
+			"id":         id,
 			"total_rows": total,
 		})
 	})
@@ -391,15 +427,11 @@ func newWebHandler(kmsClient *http.Client, kmsBase string) http.Handler {
 		}
 		_ = json.Unmarshal(body, &idxResp)
 
-		dbMu.Lock()
-		var matches []mockDBRow
-		for _, row := range mockDB {
-			if row.BlindIndex == idxResp.Index {
-				matches = append(matches, row)
-			}
+		matches, total, err := store.SearchByBlindIndex(idxResp.Index)
+		if err != nil {
+			writeWebJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
 		}
-		total := len(mockDB)
-		dbMu.Unlock()
 
 		writeWebJSON(w, http.StatusOK, map[string]any{
 			"found":        len(matches) > 0,
