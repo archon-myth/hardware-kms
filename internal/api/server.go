@@ -34,11 +34,20 @@ type Server struct {
 	nonces          *nonceCache
 	limiter         *rateLimiter
 	approvalTimeout time.Duration
+	done            chan struct{}
+	closeOnce       sync.Once
 }
 
 // SetAuditPath configures the NDJSON file path for the /v1/audit inspection endpoint.
 func (s *Server) SetAuditPath(path string) {
 	s.auditPath = path
+}
+
+// Close signals any long-lived SSE telemetry streams to terminate cleanly during shutdown.
+func (s *Server) Close() {
+	s.closeOnce.Do(func() {
+		close(s.done)
+	})
 }
 
 // NewServer constructs an API handler server wired to CryptoEngine, HardwareGate, and AuditLogger.
@@ -50,6 +59,7 @@ func NewServer(engine internal.CryptoEngine, gate internal.HardwareGate, auditLo
 		nonces:          newNonceCache(nonceTTL),
 		limiter:         newRateLimiter(routineRatePerSec),
 		approvalTimeout: defaultApprovalTimeout,
+		done:            make(chan struct{}),
 	}
 }
 
@@ -58,6 +68,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", s.handleHealth)
 	mux.HandleFunc("GET /v1/audit", s.handleAudit)
+	mux.HandleFunc("GET /v1/hardware", s.handleHardwareStatus)
+	mux.HandleFunc("GET /v1/hardware/stream", s.handleHardwareStream)
 	mux.HandleFunc("POST /v1/unseal", s.handleUnseal)
 	mux.HandleFunc("POST /v1/seal", s.handleSeal)
 	mux.HandleFunc("POST /v1/keys/dek", s.handleGenerateDEK)
@@ -138,6 +150,68 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 		"chain_error":    errMsg,
 		"verified_count": count,
 	})
+}
+
+func (s *Server) handleHardwareStatus(w http.ResponseWriter, _ *http.Request) {
+	mon, ok := s.gate.(internal.HardwareMonitor)
+	if !ok {
+		writeJSON(w, http.StatusOK, internal.HardwareStatus{
+			Mode:   "unsupported",
+			Events: []internal.HardwareEvent{},
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, mon.Status())
+}
+
+func (s *Server) handleHardwareStream(w http.ResponseWriter, r *http.Request) {
+	mon, ok := s.gate.(internal.HardwareMonitor)
+	if !ok {
+		writeError(w, http.StatusNotImplemented, "hardware monitor not available")
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "streaming unsupported")
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	ch, unsub := mon.Subscribe()
+	defer unsub()
+
+	keepalive := time.NewTicker(15 * time.Second)
+	defer keepalive.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-s.done:
+			return
+		case snap, ok := <-ch:
+			if !ok {
+				return
+			}
+			b, err := json.Marshal(snap)
+			if err != nil {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
+				return
+			}
+			flusher.Flush()
+		case <-keepalive.C:
+			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
 }
 
 func (s *Server) handleUnseal(w http.ResponseWriter, r *http.Request) {

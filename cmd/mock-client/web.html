@@ -107,6 +107,74 @@
       border-bottom: 1px dashed #16291b; padding: 6px 0; font-size: 11.5px; word-break: break-all;
     }
     .audit-row:last-child { border-bottom: none; }
+
+    /* Live Hardware / External GPIO Button Monitor */
+    .hw-panel {
+      border: 1px solid var(--border); background: var(--panel); border-radius: 6px;
+      padding: 12px 14px; margin-bottom: 14px;
+    }
+    .hw-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+      border-bottom: 1px dashed var(--border); padding-bottom: 8px; margin-bottom: 10px;
+    }
+    .hw-title { font-size: 13px; font-weight: bold; color: var(--green); }
+    .hw-grid {
+      display: grid; grid-template-columns: minmax(320px, 1.25fr) minmax(280px, 1fr); gap: 12px;
+    }
+    @media (max-width: 820px) { .hw-grid { grid-template-columns: 1fr; } }
+    .led-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .led-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+      border-radius: 999px; border: 1px solid var(--border); background: #050806;
+      font-size: 11px; color: var(--muted); transition: 0.15s;
+    }
+    .led-dot {
+      width: 9px; height: 9px; border-radius: 50%; background: #223026;
+      border: 1px solid #304736; transition: 0.15s;
+    }
+    .led-pill.on-red { color: var(--red); border-color: var(--red); background: rgba(255, 68, 85, 0.12); }
+    .led-pill.on-red .led-dot { background: var(--red); border-color: var(--red); box-shadow: 0 0 8px var(--red); }
+    .led-pill.on-yellow { color: var(--amber); border-color: var(--amber); background: rgba(255, 176, 0, 0.14); }
+    .led-pill.on-yellow .led-dot { background: var(--amber); border-color: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .led-pill.on-green { color: var(--green); border-color: var(--green); background: rgba(0, 255, 136, 0.12); }
+    .led-pill.on-green .led-dot { background: var(--green); border-color: var(--green); box-shadow: 0 0 8px var(--green); }
+    .led-pill.blink { animation: pulse 0.55s infinite; }
+
+    .btn-indicators { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .hw-btn-tile {
+      border: 1px solid var(--border); background: #050906; border-radius: 6px;
+      padding: 10px 12px; transition: 0.12s;
+    }
+    .hw-btn-tile .hw-btn-name { font-size: 12px; font-weight: bold; color: var(--text); }
+    .hw-btn-tile .hw-btn-pin { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+    .hw-btn-tile .hw-btn-state {
+      margin-top: 6px; font-size: 12px; font-weight: bold; color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .hw-btn-tile.active-approve {
+      border-color: var(--green); background: rgba(0, 255, 136, 0.2);
+      box-shadow: 0 0 14px rgba(0, 255, 136, 0.35);
+    }
+    .hw-btn-tile.active-approve .hw-btn-state { color: var(--green); }
+    .hw-btn-tile.active-deny {
+      border-color: var(--amber); background: rgba(255, 176, 0, 0.2);
+      box-shadow: 0 0 14px rgba(255, 176, 0, 0.35);
+    }
+    .hw-btn-tile.active-deny .hw-btn-state { color: var(--amber); }
+    .hw-btn-tile.active-panic {
+      border-color: var(--red); background: rgba(255, 68, 85, 0.26);
+      box-shadow: 0 0 16px rgba(255, 68, 85, 0.45);
+    }
+    .hw-btn-tile.active-panic .hw-btn-state { color: var(--red); }
+
+    .hw-feed {
+      border: 1px solid var(--border); background: #040705; border-radius: 6px;
+      padding: 8px 10px; height: 158px; overflow-y: auto; font-size: 11.5px;
+    }
+    .hw-ev-row {
+      border-bottom: 1px dashed #16291b; padding: 5px 0; word-break: break-all;
+    }
+    .hw-ev-row:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
@@ -144,6 +212,55 @@
         <div class="metric-label">Latest Audit Hash (H_n)</div>
         <div id="latestHash" class="metric-val" style="font-size:11px; color:var(--green)">-</div>
         <div class="metric-sub">SHA256(H_{n-1} | ts | client | action | status)</div>
+      </div>
+    </div>
+
+    <!-- Live External Hardware Button & GPIO Monitor (SSE Real-Time) -->
+    <div class="hw-panel">
+      <div class="hw-header">
+        <div>
+          <span class="hw-title">LIVE EXTERNAL HARDWARE MONITOR (GPIO BUTTONS &amp; LEDs)</span>
+          <div id="hwModeHint" class="hint" style="margin-top:2px">กำลังเชื่อมต่อสตรีมสถานะปุ่มกดภายนอก...</div>
+        </div>
+        <span id="hwStreamBadge" class="badge SEALED">SSE: CONNECTING...</span>
+      </div>
+      <div class="hw-grid">
+        <div>
+          <div class="led-row">
+            <span id="ledRedPill" class="led-pill on-red"><span class="led-dot"></span>LED RED (GPIO 24)</span>
+            <span id="ledYellowPill" class="led-pill"><span class="led-dot"></span>LED YELLOW (GPIO 22)</span>
+            <span id="ledGreenPill" class="led-pill"><span class="led-dot"></span>LED GREEN (GPIO 23)</span>
+            <span id="buzzerPill" class="led-pill"><span class="led-dot"></span>BUZZER (GPIO 25)</span>
+          </div>
+          <div class="btn-indicators">
+            <div id="approveTile" class="hw-btn-tile">
+              <div class="hw-btn-name">APPROVE BUTTON</div>
+              <div class="hw-btn-pin">GPIO 17 (Pin 11) &bull; Mock: พิมพ์ <code>a</code></div>
+              <div class="hw-btn-state">
+                <span id="approveStateTxt">IDLE</span>
+                <span id="approveCountTxt" class="step-tag">0 ครั้ง</span>
+              </div>
+            </div>
+            <div id="denyTile" class="hw-btn-tile">
+              <div class="hw-btn-name">DENY / PANIC BUTTON</div>
+              <div class="hw-btn-pin">GPIO 27 (Pin 13 / Hold 5s) &bull; Mock: <code>d</code> / <code>p</code></div>
+              <div class="hw-btn-state">
+                <span id="denyStateTxt">IDLE</span>
+                <span id="denyCountTxt" class="step-tag">D:0 | P:0</span>
+              </div>
+            </div>
+          </div>
+          <div id="hwLastEventBox" class="result-box">ยังไม่มีการกดปุ่มภายนอก — ลองกดปุ่มจริงบน Pi (หรือพิมพ์ a/d/p ใน Terminal ของ kms-server) ได้ทันที</div>
+        </div>
+        <div>
+          <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:5px">
+            <span class="metric-label">LIVE EXTERNAL BUTTON EVENTS (ล่าสุดอยู่บนสุด)</span>
+            <span id="hwPendingTag" class="step-tag">IDLE</span>
+          </div>
+          <div id="hwEventFeed" class="hw-feed">
+            <div class="hint">รอรับสัญญาณปุ่มกดภายนอกแบบ Real-time...</div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -297,8 +414,214 @@
       }
     }
 
+    let localWaiting = false;
+    let hwPendingInfo = null;
+    let lastSeenHwSeq = -1;
+    let approveFlashTimer = null;
+    let denyFlashTimer = null;
+    let flashApproveActive = false;
+    let flashDenyMode = ''; // '' | 'deny' | 'panic'
+    let lastHwSnapshot = null;
+
+    function syncWaitBanner() {
+      const banner = document.getElementById('waitBanner');
+      if (localWaiting || hwPendingInfo) {
+        const act = hwPendingInfo?.action ? ` [${hwPendingInfo.action}]` : '';
+        banner.textContent = `รอกดปุ่ม APPROVE / DENY ภายนอก${act} (15s)...`;
+        banner.style.display = 'inline-flex';
+      } else {
+        banner.style.display = 'none';
+      }
+    }
+
     function setWaiting(on) {
-      document.getElementById('waitBanner').style.display = on ? 'inline-flex' : 'none';
+      localWaiting = on;
+      syncWaitBanner();
+    }
+
+    function formatShortTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleTimeString('th-TH', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+    }
+
+    function updateButtonVisuals(hw) {
+      if (!hw) return;
+      const appTile = document.getElementById('approveTile');
+      const appTxt = document.getElementById('approveStateTxt');
+      if (hw.approve_pressed || flashApproveActive) {
+        appTile.className = 'hw-btn-tile active-approve';
+        appTxt.textContent = hw.approve_pressed ? 'PRESSED!' : 'TRIGGERED!';
+      } else {
+        appTile.className = 'hw-btn-tile';
+        appTxt.textContent = 'IDLE';
+      }
+
+      const denyTile = document.getElementById('denyTile');
+      const denyTxt = document.getElementById('denyStateTxt');
+      if (flashDenyMode === 'panic') {
+        denyTile.className = 'hw-btn-tile active-panic';
+        denyTxt.textContent = 'PANIC ZEROIZE!';
+      } else if (hw.deny_pressed || flashDenyMode === 'deny') {
+        denyTile.className = 'hw-btn-tile active-deny';
+        denyTxt.textContent = hw.deny_pressed ? 'PRESSED / HOLDING...' : 'DENY TRIGGERED!';
+      } else {
+        denyTile.className = 'hw-btn-tile';
+        denyTxt.textContent = 'IDLE';
+      }
+    }
+
+    function renderHardware(hw) {
+      if (!hw) return;
+      lastHwSnapshot = hw;
+
+      const hint = document.getElementById('hwModeHint');
+      if (hw.mode === 'pi-gpio') {
+        hint.textContent = 'โหมดบอร์ดจริง (Raspberry Pi /dev/gpiochip0): กดปุ่ม GPIO 17 / GPIO 27 (หรือค้าง 5 วิ) ได้ตลอดเวลาแม้ไม่มีคำขอ';
+      } else if (hw.mode === 'mock-terminal') {
+        hint.textContent = 'โหมดจำลอง (ไม่ต้องเสียบ Pi): พิมพ์ a (Approve) / d (Deny) / p (Panic) + Enter ใน Terminal ของ kms-server ได้ตลอดเวลา';
+      }
+
+      document.getElementById('ledRedPill').className =
+        'led-pill' + (hw.led_red ? ' on-red' : '') + (hw.alert_active ? ' blink' : '');
+      document.getElementById('ledYellowPill').className =
+        'led-pill' + (hw.led_yellow ? ' on-yellow blink' : '');
+      document.getElementById('ledGreenPill').className =
+        'led-pill' + (hw.led_green ? ' on-green' : '');
+      document.getElementById('buzzerPill').className =
+        'led-pill' + (hw.buzzer ? ' on-yellow blink' : '');
+
+      document.getElementById('approveCountTxt').textContent = `${hw.approve_count || 0} ครั้ง`;
+      document.getElementById('denyCountTxt').textContent = `D:${hw.deny_count || 0} | P:${hw.panic_count || 0}`;
+
+      hwPendingInfo = hw.pending_approval || null;
+      const pTag = document.getElementById('hwPendingTag');
+      if (hwPendingInfo) {
+        pTag.textContent = `WAIT: ${hwPendingInfo.action}`;
+        pTag.style.color = 'var(--amber)';
+        pTag.style.borderColor = 'var(--amber)';
+      } else {
+        pTag.textContent = 'IDLE (พร้อมเทส)';
+        pTag.style.color = 'var(--green)';
+        pTag.style.borderColor = 'var(--green-dim)';
+      }
+      syncWaitBanner();
+
+      const ev = hw.last_event;
+      if (ev) {
+        const cls = ev.button === 'APPROVE' ? true : false;
+        const modeTag = ev.during_request ? `คำขอ ${ev.action}` : ev.action;
+        setBox(
+          'hwLastEventBox',
+          `ล่าสุด #${ev.seq} [${formatShortTime(ev.timestamp)}] ${ev.button} (${ev.pin}) • ${modeTag} — ${ev.detail || ''}`,
+          cls
+        );
+
+        if (lastSeenHwSeq === -1) {
+          lastSeenHwSeq = ev.seq;
+        } else if (ev.seq > lastSeenHwSeq) {
+          lastSeenHwSeq = ev.seq;
+          const logCls = ev.button === 'APPROVE' ? 'ok-txt' : (ev.button === 'DENY' ? 'warn-txt' : 'err-txt');
+          logLine(`[EXT BUTTON] #${ev.seq} ${ev.button} (${ev.pin}) [${ev.action}] ${ev.detail || ''}`, logCls);
+
+          if (ev.button === 'APPROVE') {
+            flashApproveActive = true;
+            clearTimeout(approveFlashTimer);
+            approveFlashTimer = setTimeout(() => {
+              flashApproveActive = false;
+              updateButtonVisuals(lastHwSnapshot);
+            }, 800);
+          } else if (ev.button === 'DENY' || ev.button === 'PANIC') {
+            flashDenyMode = ev.button === 'PANIC' ? 'panic' : 'deny';
+            clearTimeout(denyFlashTimer);
+            denyFlashTimer = setTimeout(() => {
+              flashDenyMode = '';
+              updateButtonVisuals(lastHwSnapshot);
+            }, ev.button === 'PANIC' ? 1400 : 800);
+          }
+
+          if (ev.button === 'PANIC' || ev.during_request) {
+            refreshAll(true);
+          }
+        }
+      } else if (lastSeenHwSeq === -1) {
+        lastSeenHwSeq = 0;
+      }
+
+      updateButtonVisuals(hw);
+
+      const feed = document.getElementById('hwEventFeed');
+      const events = hw.events || [];
+      feed.innerHTML = '';
+      if (events.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'hint';
+        empty.textContent = 'ยังไม่มีประวัติการกดปุ่ม — ลองกดปุ่มภายนอก (หรือพิมพ์ a/d/p ใน Terminal ของ kms-server)';
+        feed.appendChild(empty);
+      } else {
+        events.slice().reverse().forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'hw-ev-row';
+          const cls = item.button === 'APPROVE' ? 'ok-txt' : (item.button === 'DENY' ? 'warn-txt' : 'err-txt');
+
+          const tSpan = document.createElement('span');
+          tSpan.className = 'log-time';
+          tSpan.textContent = `[${formatShortTime(item.timestamp)}] `;
+
+          const bSpan = document.createElement('span');
+          bSpan.className = cls;
+          bSpan.textContent = `#${item.seq} ${item.button}`;
+
+          const infoSpan = document.createElement('span');
+          infoSpan.textContent = ` (${item.pin}) [${item.action}]`;
+
+          row.appendChild(tSpan);
+          row.appendChild(bSpan);
+          row.appendChild(infoSpan);
+          if (item.detail) {
+            const dSpan = document.createElement('div');
+            dSpan.className = 'log-time';
+            dSpan.textContent = '  ' + item.detail;
+            row.appendChild(dSpan);
+          }
+          feed.appendChild(row);
+        });
+      }
+    }
+
+    async function fetchHardwareSnapshot() {
+      try {
+        const res = await fetch('/api/hardware');
+        if (!res.ok) return;
+        const data = await res.json();
+        renderHardware(data);
+      } catch (e) {
+        // ignore transient errors
+      }
+    }
+
+    function connectHardwareStream() {
+      const badge = document.getElementById('hwStreamBadge');
+      const es = new EventSource('/api/hardware/stream');
+      es.onopen = () => {
+        badge.textContent = 'SSE: LIVE';
+        badge.className = 'badge READY';
+      };
+      es.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          badge.textContent = `SSE: LIVE (${(data.mode || 'hw').toUpperCase()})`;
+          badge.className = 'badge READY';
+          renderHardware(data);
+        } catch (e) {
+          // ignore parse error
+        }
+      };
+      es.onerror = () => {
+        badge.textContent = 'SSE: RECONNECTING...';
+        badge.className = 'badge WAIT';
+      };
     }
 
     async function apiCall(path, body, isCritical = false, silent = false) {
@@ -402,6 +725,7 @@
     async function refreshAll(silent = false) {
       await checkHealth(silent);
       await fetchAudit();
+      await fetchHardwareSnapshot();
     }
 
     async function doUnseal() {
@@ -545,6 +869,7 @@
       await refreshAll(true);
     }
 
+    connectHardwareStream();
     refreshAll(false);
     setInterval(() => refreshAll(true), 5000);
   </script>

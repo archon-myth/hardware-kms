@@ -108,6 +108,9 @@ func main() {
 	errCh := make(chan error, 1)
 	go func() {
 		log.Printf("[KMS] mTLS Server listening on %s (state=%s, mock_gpio=%v, audit=%s)", *listenAddr, engine.State(), *mockGPIO, *auditPath)
+		if *mockGPIO {
+			log.Println("[KMS] Mock GPIO active: type [a] Approve, [d] Deny, or [p] Panic + Enter anytime to test external buttons (live on Web UI)")
+		}
 		if err := mtlsSrv.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -123,6 +126,7 @@ func main() {
 		log.Printf("[KMS] Server error: %v", srvErr)
 	}
 
+	apiSrv.Close()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = mtlsSrv.Shutdown(shutdownCtx)

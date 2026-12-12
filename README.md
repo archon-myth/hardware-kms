@@ -96,17 +96,36 @@ bash scripts/gen_certs.sh
 
 ### กรณีที่ 1: ยังไม่มีปุ่มกด / ไม่มีบอร์ด Breadboard (`--mock-gpio=true`)
 
-เหมาะสำหรับทดสอบระบบทั้งหมด (mTLS, `mlock`, AES-GCM, Ed25519, Audit Log) โดยพิมพ์คีย์บอร์ดแทนการกดปุ่ม:
+เหมาะสำหรับทดสอบระบบทั้งหมด (mTLS, `mlock`, AES-GCM, Ed25519, Audit Log และ **Live Hardware Monitor**) โดยพิมพ์คีย์บอร์ดแทนการกดปุ่ม:
 
 **1) เปิด KMS Server (บน Pi หรือ Linux/WSL):**
 ```bash
 KMS_KEY_HASH="<วาง_KMS_KEY_HASH>" ./kms-server --mock-gpio=true
 ```
-- เมื่อมีคำขอ Critical (`decrypt` หรือ `sign`) เข้ามา หน้าจอจะขึ้นถามให้พิมพ์:
+- **ขณะมีคำขอ Critical (`decrypt` หรือ `sign`) เข้ามา** หน้าจอจะขึ้นถามให้พิมพ์:
   - `a` + Enter = **Approve** (อนุมัติ)
   - `d` + Enter = **Deny** (ปฏิเสธ -> `403 Forbidden`)
   - `p` + Enter = **Panic Zeroize** (ล้างกุญแจใน RAM ทันที -> `SEALED`)
   - ไม่พิมพ์ภายใน 15 วินาที = **Timeout** (`403 Forbidden`)
+- **ขณะเครื่องว่าง (IDLE — ยังไม่มีคำขอ):** สามารถพิมพ์ `a` หรือ `d` + Enter เพื่อทดสอบปุ่มกดให้ไฟ/ตัวนับเด้งโชว์บนหน้าเว็บแบบ Real-time ได้ทันที (โดยไม่ค้างไปอนุมัติคำขอถัดไป) และพิมพ์ `p` + Enter เพื่อทดสอบ Panic Zeroize ล้าง RAM ทันทีเหมือนกดปุ่มจริงบน Pi
+
+**รันทดสอบหน้าเว็บบน Windows โดยไม่ต้องเสียบ Raspberry Pi (PowerShell):**
+```powershell
+# 1. สร้างใบรับรอง mTLS (ทำครั้งเดียว — ต้องตั้ง MSYS_NO_PATHCONV=1 กัน Git Bash แปลง /CN=...)
+$env:MSYS_NO_PATHCONV="1"
+& "C:\Program Files\Git\bin\bash.exe" scripts/gen_certs.sh
+
+# 2. สร้างชุด Key 2-of-3 (ทำครั้งเดียว แล้วจด KMS_KEY_HASH + Share 1-3 ไว้)
+go run ./cmd/kms-server --init-keys
+
+# 3. เปิด Terminal ช่องที่ 1: รัน KMS Server โหมดจำลองปุ่มกด
+$env:KMS_KEY_HASH="<วาง_KMS_KEY_HASH>"
+go run ./cmd/kms-server --mock-gpio=true
+
+# 4. เปิด Terminal ช่องที่ 2: รันหน้าเว็บ แล้วเปิด http://localhost:8080
+go run ./cmd/mock-client --web :8080
+```
+*(หมายเหตุ: บน Windows ค่า `VmLck` / `OS SWAP` จะเป็น `0` เพราะใช้ stub แทน Linux `unix.Mlock` แต่ระบบ mTLS, Crypto, Audit Log และแผง Live External Hardware Monitor ทำงานจริงครบทุกส่วน)*
 
 ---
 
@@ -138,7 +157,7 @@ sudo KMS_KEY_HASH="<วาง_KMS_KEY_HASH>" ./kms-server --mock-gpio=false
 จากนั้นเปิดเบราว์เซอร์ (Chrome / Edge) บนโน๊ตบุ๊คเข้าไปที่:
 - **`http://kms.local:8080`** *(หรือ `http://<IP_ของ_Pi>:8080`)*
 
-หน้าเว็บมีปุ่มครบทุกขั้นตอน (`STEP 1` Unseal 2-of-3, `STEP 2` เข้ารหัส/ถอดรหัสข้อความจริงด้วย AES-256-GCM, `STEP 3` Sign / Blind Index / Replay Attack) พร้อม Sticky Status Bar (`SEALED`/`READY` + ป้ายกะพริบรอกดปุ่มบน Pi) และกล่อง Terminal Console Log สดด้านล่าง
+หน้าเว็บมีปุ่มครบทุกขั้นตอน (`STEP 1` Unseal 2-of-3, `STEP 2` เข้ารหัส/ถอดรหัสข้อความจริงด้วย AES-256-GCM, `STEP 3` Sign / Blind Index / Replay Attack) พร้อม Sticky Status Bar (`SEALED`/`READY` + ป้ายกะพริบรอกดปุ่ม), **แผง Live External Hardware Monitor (SSE Real-time)** แสดงสถานะไฟ LED แดง/เหลือง/เขียว, Buzzer และปุ่มกดภายนอก (`GPIO 17` Approve / `GPIO 27` Deny & Panic) ทันทีที่กดทั้งตอนว่างและตอนรออนุมัติ รวมถึงกล่อง Audit Ledger และ Terminal Console Log สดด้านล่าง
 
 ### วิธีที่ 2: โหมด Terminal UI (ใช้งานผ่าน SSH ไม่ต้องเปิดเบราว์เซอร์)
 

@@ -101,6 +101,53 @@ type HardwareGate interface {
 	Close() error
 }
 
+// HardwareEvent records an external physical button press (or terminal mock press)
+// observed by Layer 4, both during Critical approval requests and idle hardware tests.
+type HardwareEvent struct {
+	Seq           uint64 `json:"seq"`
+	Timestamp     string `json:"timestamp"`
+	Button        string `json:"button"` // APPROVE | DENY | PANIC | TIMEOUT
+	Pin           string `json:"pin"`    // e.g. "GPIO 17 (Pin 11)", "GPIO 27 (Pin 13)"
+	Source        string `json:"source"` // "pi-gpio" | "mock-terminal"
+	DuringRequest bool   `json:"during_request"`
+	Action        string `json:"action"` // e.g. "DECRYPT", "SIGN", "IDLE_TEST", "IDLE_PANIC"
+	Detail        string `json:"detail,omitempty"`
+}
+
+// PendingApprovalInfo describes an active Critical request awaiting physical confirmation.
+type PendingApprovalInfo struct {
+	ClientID  string `json:"client_id"`
+	Action    string `json:"action"`
+	Context   string `json:"context,omitempty"`
+	StartedAt string `json:"started_at"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// HardwareStatus is a read-only real-time snapshot of GPIO LEDs, Buzzer, buttons, and recent events.
+type HardwareStatus struct {
+	Mode            string               `json:"mode"` // "pi-gpio" | "mock-terminal"
+	LEDGreen        bool                 `json:"led_green"`
+	LEDYellow       bool                 `json:"led_yellow"`
+	LEDRed          bool                 `json:"led_red"`
+	AlertActive     bool                 `json:"alert_active"`
+	Buzzer          bool                 `json:"buzzer"`
+	ApprovePressed  bool                 `json:"approve_pressed"`
+	DenyPressed     bool                 `json:"deny_pressed"`
+	PendingApproval *PendingApprovalInfo `json:"pending_approval,omitempty"`
+	ApproveCount    uint64               `json:"approve_count"`
+	DenyCount       uint64               `json:"deny_count"`
+	PanicCount      uint64               `json:"panic_count"`
+	LastEvent       *HardwareEvent       `json:"last_event,omitempty"`
+	Events          []HardwareEvent      `json:"events"`
+}
+
+// HardwareMonitor is an optional read-only telemetry interface implemented by HardwareGate backends
+// so the mTLS API and Web UI can display live external button presses and LED/Buzzer state.
+type HardwareMonitor interface {
+	Status() HardwareStatus
+	Subscribe() (ch <-chan HardwareStatus, unsubscribe func())
+}
+
 // AuditEvent represents an event submitted to the tamper-evident audit log.
 type AuditEvent struct {
 	Timestamp time.Time

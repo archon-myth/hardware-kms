@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"crypto/ed25519"
 	"crypto/tls"
 	"embed"
@@ -25,7 +26,17 @@ type mockDBRow struct {
 var webFS embed.FS
 
 func runWebUI(kmsClient *http.Client, kmsBase, listenAddr string) {
+	mux := newWebHandler(kmsClient, kmsBase)
+	fmt.Printf("\n[Web UI] Open http://localhost%s (or http://kms.local%s) in your browser\n", listenAddr, listenAddr)
+	log.Fatal(http.ListenAndServe(listenAddr, mux))
+}
+
+func newWebHandler(kmsClient *http.Client, kmsBase string) http.Handler {
 	mux := http.NewServeMux()
+	sseClient := &http.Client{
+		Transport: kmsClient.Transport,
+		Timeout:   0, // SSE stream stays open until client disconnects or server shuts down
+	}
 	var dbMu sync.Mutex
 	var mockDB []mockDBRow
 
@@ -45,6 +56,14 @@ func runWebUI(kmsClient *http.Client, kmsBase, listenAddr string) {
 
 	mux.HandleFunc("GET /api/audit", func(w http.ResponseWriter, _ *http.Request) {
 		proxyGet(w, kmsClient, kmsBase+"/v1/audit")
+	})
+
+	mux.HandleFunc("GET /api/hardware", func(w http.ResponseWriter, _ *http.Request) {
+		proxyGet(w, kmsClient, kmsBase+"/v1/hardware")
+	})
+
+	mux.HandleFunc("GET /api/hardware/stream", func(w http.ResponseWriter, r *http.Request) {
+		proxySSE(w, r, sseClient, kmsBase+"/v1/hardware/stream")
 	})
 
 	mux.HandleFunc("POST /api/unseal", func(w http.ResponseWriter, r *http.Request) {
@@ -390,8 +409,7 @@ func runWebUI(kmsClient *http.Client, kmsBase, listenAddr string) {
 		})
 	})
 
-	fmt.Printf("\n[Web UI] Open http://localhost%s (or http://kms.local%s) in your browser\n", listenAddr, listenAddr)
-	log.Fatal(http.ListenAndServe(listenAddr, mux))
+	return mux
 }
 
 func proxyGet(w http.ResponseWriter, client *http.Client, url string) {
@@ -404,6 +422,53 @@ func proxyGet(w http.ResponseWriter, client *http.Client, url string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(readAllBytes(resp.Body))
+}
+
+func proxySSE(w http.ResponseWriter, r *http.Request, client *http.Client, url string) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeWebJSON(w, http.StatusInternalServerError, map[string]string{"error": "streaming unsupported"})
+		return
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, url, nil)
+	if err != nil {
+		writeWebJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		writeWebJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(readAllBytes(resp.Body))
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
+	reader := bufio.NewReader(resp.Body)
+	for {
+		line, err := reader.ReadBytes('\n')
+		if len(line) > 0 {
+			if _, wErr := w.Write(line); wErr != nil {
+				return
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 func proxyPost(w http.ResponseWriter, client *http.Client, url string, body any) {

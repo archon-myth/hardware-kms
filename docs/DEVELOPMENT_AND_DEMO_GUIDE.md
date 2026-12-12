@@ -17,17 +17,18 @@
 
 | ไฟล์ / โฟลเดอร์ | หน้าที่และความสามารถ |
 | :--- | :--- |
-| **`internal/interfaces.go`** | สัญญากลาง (Go Interfaces) กำหนดเมธอดของ `CryptoEngine`, `HardwareGate`, `AuditLogger`, สถานะ `SEALED`/`READY` และโครงสร้าง `AuditRecord` |
+| **`internal/interfaces.go`** | สัญญากลาง (Go Interfaces) กำหนดเมธอดของ `CryptoEngine`, `HardwareGate`, `HardwareMonitor` (Read-only telemetry), `AuditLogger`, สถานะ `SEALED`/`READY`, `HardwareStatus`/`HardwareEvent` และ `AuditRecord` |
 | **`internal/crypto/engine.go`** | **Layer 2 & 3:** State Machine (`SEALED`↔`READY`) แบบ Thread-safe (`sync.RWMutex`), `Zeroize()` เขียน `0x00` ทับกุญแจใน RAM + `runtime.KeepAlive()`, Unseal 2-of-3 Shamir (ผิด 3 ครั้งติดทำ Panic Zeroize), Envelope Encryption (`AES-256-GCM`), Digital Signing (`Ed25519`), และ Blind Indexing (`HMAC-SHA256`) |
 | **`internal/crypto/mlock_linux.go`** | ล็อกหน้าหน่วยความจำ RAM ของกุญแจด้วย `unix.Mlock` / `unix.Munlock` บน Linux/Raspberry Pi เพื่อป้องกัน Kernel ย้ายกุญแจลง Swap/MicroSD |
 | **`internal/crypto/mlock_other.go`** | ตัวช่วยสำหรับ `!linux` (Windows/macOS) เพื่อให้คอมไพล์และทดสอบบนโน๊ตบุ๊คได้โดยไม่ติด error |
-| **`internal/gpio/mock.go`** | **Layer 4 (ไม่มีบอร์ด):** จำลองปุ่มกดผ่าน Terminal (พิมพ์ `a` Approve, `d` Deny, `p` Panic) พร้อมแสดงสถานะ LED เหลือง/เขียว/แดง และ Buzzer |
-| **`internal/gpio/pi.go`** | **Layer 4 (บอร์ด Pi จริง):** คุม `/dev/gpiochip0` ด้วย `go-gpiocdev` (Debounce 50ms, Timeout 15 วิ, กด Deny ค้าง 5 วิสั่ง `OnPanicZeroize`, คุม LED 3 สีและ Buzzer) |
+| **`internal/gpio/state.go`** | **Layer 4 Telemetry Tracker:** เก็บสถานะ LED เขียว/เหลือง/แดง, Buzzer, สถานะปุ่มกด, ตัวนับ และประวัติการกดปุ่มล่าสุด 25 เหตุการณ์แบบ Thread-safe พร้อมกระจายสัญญาณ SSE Real-time ให้ผู้ฟังทุกช่อง |
+| **`internal/gpio/mock.go`** | **Layer 4 (ไม่มีบอร์ด):** จำลองปุ่มกดผ่าน Terminal (พิมพ์ `a` Approve, `d` Deny, `p` Panic) รองรับการทดสอบปุ่มตอนเครื่องว่าง (`IDLE_TEST` / `IDLE_PANIC`) และส่งสถานะขึ้นหน้าเว็บผ่าน `HardwareMonitor` |
+| **`internal/gpio/pi.go`** | **Layer 4 (บอร์ด Pi จริง):** คุม `/dev/gpiochip0` ด้วย `go-gpiocdev` (Debounce 50ms, จับทั้งขอบขาลง/ขาขึ้น `WithBothEdges` บน GPIO 17 & 27, Timeout 15 วิ, กด Deny ค้าง 5 วิสั่ง `OnPanicZeroize`, คุม LED 3 สี/Buzzer และส่งสถานะปุ่มกดสดขึ้นหน้าเว็บ) |
 | **`internal/gpio/pi_stub.go`** | Stub สำหรับ `!linux` เพื่อให้ `cmd/kms-server` คอมไพล์บน Windows/macOS ได้ |
-| **`internal/api/server.go`** | **Layer 1:** mTLS Server (`RequireAndVerifyClientCert`), ดึง `ClientID` จาก Client Cert, **Nonce Cache** กัน Replay Attack, **Rate Limiter** และ REST Endpoints ทั้ง 7 ตัว |
+| **`internal/api/server.go`** | **Layer 1:** mTLS Server (`RequireAndVerifyClientCert`), ดึง `ClientID` จาก Client Cert, **Nonce Cache** กัน Replay Attack, **Rate Limiter**, REST Endpoints และ SSE Stream (`/v1/hardware/stream`) |
 | **`internal/audit/logger.go`** | **Layer 5:** บันทึก `logs/audit.ndjson` แบบ Append-only ผูกสายโซ่ `SHA256(H_{n-1} \| Timestamp \| ClientID \| Action \| Status)` พร้อมลายเซ็น Ed25519 และฟังก์ชัน `VerifyFile` |
 | **`cmd/kms-server/main.go`** | โปรแกรม Server หลัก เชื่อมทั้ง 5 Layer เข้าด้วยกัน รองรับ `--init-keys`, `--mock-gpio`, `--key-hash`, `--cert`, `--key`, `--ca`, `--audit-log` |
-| **`cmd/mock-client/main.go`** | โปรแกรมจำลอง App Server (ฝั่ง Client) ยิง mTLS API เข้าหา `kms-server` (`health`, `unseal`, `seal`, `dek`, `decrypt`, `sign`, `blind-index`, `replay`) |
+| **`cmd/mock-client/main.go`, `web.go`, `web.html`** | โปรแกรมจำลอง App Server (CLI + Terminal UI + Web UI) ยิง mTLS API เข้าหา `kms-server`, ทำ SSE Proxy (`/api/hardware/stream`) และแสดงแผง **Live External Hardware Monitor** บนเบราว์เซอร์ |
 | **`cmd/audit-verifier/main.go`** | เครื่องมือ CLI ตรวจสอบความถูกต้องของ `logs/audit.ndjson` แบบ Offline (ตรวจ Hash Chain + Ed25519 Signature) |
 | **`scripts/gen_certs.sh`** | สคริปต์ OpenSSL สร้าง Internal CA (`ca.crt`), Server Cert (`server.crt` สำหรับ `kms.local`/`localhost`), และ Client Cert (`client.crt` สำหรับ `app-server-01`) |
 | **`internal/*/*_test.go`** | ชุด Unit Tests ทดสอบ Crypto Engine, Mock GPIO, Audit Tamper Detection และ API End-to-End |
@@ -44,8 +45,11 @@
 - `GPIO 24` (Pin 18 + Pin 30 GND): **LED แดง** (ต่อ R 220–330Ω) — ติดเมื่อ `SEALED` / Alert
 - `GPIO 25` (Pin 22 + Pin 34 GND): **Active Buzzer (3.3V)** — ส่งเสียงเตือนคำขอ Critical
 
-### 3.2 REST API Endpoints (mTLS `:8443`)
-- `GET /v1/health` -> ดูสถานะ (`SEALED` / `READY`)
+### 3.2 REST API & SSE Telemetry Endpoints (mTLS `:8443`)
+- `GET /v1/health` -> ดูสถานะ (`SEALED` / `READY`), `key_in_ram`, `mem` (`VmLck`, `VmRSS`, `Swap`) และ `last_audit_hash`
+- `GET /v1/audit` -> ดึงประวัติ Audit Log ล่าสุดพร้อมผลตรวจความถูกต้องของ Hash Chain
+- `GET /v1/hardware` (**Read-Only Telemetry**) -> ดู Snapshot ล่าสุดของ LED 3 สี, Buzzer, สถานะปุ่ม Approve/Deny, ตัวนับการกดปุ่ม และประวัติการกดปุ่มภายนอก 25 ครั้งล่าสุด
+- `GET /v1/hardware/stream` (**Read-Only SSE `text/event-stream`**) -> สตรีมสถานะปุ่มกดภายนอก/LED/Buzzer แบบ Real-time ทันทีที่กดปุ่ม (ไม่สามารถสั่ง Approve ผ่าน API ได้ จึงยังคงหลัก Physical Presence 100%)
 - `POST /v1/unseal` -> ส่ง `{"shares":["<b64>","<b64>"]}` (ผิด 3 ครั้ง -> Panic Zeroize)
 - `POST /v1/seal` -> สั่ง `Zeroize()` กลับเป็น `SEALED`
 - `POST /v1/keys/dek` (**Routine**) -> ส่ง `{"nonce":"..."}` ได้ `plaintext_dek`, `encrypted_dek`
@@ -226,10 +230,44 @@
 
 1. อัปเดตโค้ดและ build ตัวล่าสุดบน Raspberry Pi:
    ```bash
-   cd ~/hardware-kms && git pull origin main && go build -o mock-client ./cmd/mock-client
+   cd ~/hardware-kms && git pull origin main && go build -o kms-server ./cmd/kms-server && go build -o mock-client ./cmd/mock-client
    ```
 2. ปิด Swap ก่อนเปิดเครื่องสาธิต (กรณีรีบูตเครื่องแล้ว `zram` swap เปิดกลับมา):
    ```bash
    sudo swapoff -a && free -h   # ต้องเห็น Swap: 0B
    ```
 3. เปิด `./kms-server` ใน Terminal 1 และ `./mock-client --web :8080` ใน Terminal 3 แล้วเปิดเบราว์เซอร์ที่ `http://kms.local:8080` ได้เลย!
+
+---
+
+## 8. สรุปฟีเจอร์ Live External Hardware Monitor (ทดสอบปุ่มกดภายนอกโชว์บนหน้าเว็บแบบ Real-time)
+
+ระบบรองรับการ **กดปุ่มภายนอกแล้วแสดงผลบนหน้าเว็บทันทีแบบ Real-time** ผ่าน **Server-Sent Events (SSE)** โดยใช้ได้ทั้งตอนเสียบบอร์ด Raspberry Pi จริง (`--mock-gpio=false`) และตอนทดสอบบนคอมพิวเตอร์โดยไม่เสียบ Pi (`--mock-gpio=true`)
+
+### 8.1 เส้นทางข้อมูล (Read-Only Telemetry Flow)
+```text
+ปุ่มกดภายนอก (GPIO 17 / GPIO 27 บน Pi หรือคีย์บอร์ด a/d/p ใน Terminal ของ kms-server)
+  └─▶ internal/gpio/state.go (hardwareTracker — อัปเดตสถานะปุ่ม/LED/Buzzer + ประวัติ 25 เหตุการณ์)
+        └─▶ internal/api/server.go: GET /v1/hardware/stream (SSE over mTLS)
+              └─▶ cmd/mock-client/web.go: GET /api/hardware/stream (SSE Proxy, Timeout=0)
+                    └─▶ cmd/mock-client/web.html (EventSource — อัปเดตแผง Monitor + Console Log ทันที)
+```
+
+### 8.2 พฤติกรรมเมื่อกดปุ่มภายนอก (ตอนเครื่องว่าง vs ตอนมีคำขอ Critical)
+
+| การกดปุ่มภายนอก | ตอนเครื่องว่าง (`IDLE` — ยังไม่มีคำขอ) | ตอนมีคำขอ Critical (`DECRYPT` / `SIGN`) |
+| :--- | :--- | :--- |
+| **Approve**<br>(`GPIO 17` หรือพิมพ์ `a`) | การ์ด **APPROVE BUTTON** สว่างสีเขียว + ตัวนับเพิ่ม + ขึ้น Log `[IDLE_TEST]` บนหน้าเว็บทันที *(ไม่ค้างไป auto-approve คำขอถัดไป)* | อนุมัติคำขอทันที + ปิดไฟเหลือง/Buzzer + แสดงผลถอดรหัส/ลายเซ็น + บันทึก `PHYSICAL_APPROVE` |
+| **Deny (กดสั้น)**<br>(`GPIO 27` หรือพิมพ์ `d`) | การ์ด **DENY / PANIC** สว่างสีส้ม + ตัวนับเพิ่ม + ขึ้น Log `[IDLE_TEST]` บนหน้าเว็บทันที *(ไม่ค้างไปปฏิเสธคำขอถัดไป)* | ปฏิเสธคำขอทันที (`HTTP 403`) + บันทึก `PHYSICAL_DENY` |
+| **Panic**<br>(`GPIO 27` ค้าง 5 วิ หรือพิมพ์ `p`) | การ์ดสว่างสีแดง **PANIC ZEROIZE!** + ล้างกุญแจใน RAM ทันที + หน้าเว็บเปลี่ยนเป็น `STATE: SEALED` + บันทึก `PANIC_ZEROIZE` | ยกเลิกคำขอ (`HTTP 403`) + ล้างกุญแจใน RAM ทันที + เปลี่ยนเป็น `STATE: SEALED` |
+
+### 8.3 ความปลอดภัยที่ยังคงครบถ้วน
+- Endpoint `/v1/hardware` และ `/v1/hardware/stream` เป็น **Read-Only Telemetry** เท่านั้น ไม่มีปุ่มสั่ง Approve จากหน้าเว็บหรือผ่านเครือข่าย จึงยังคงหลัก **Physical Presence** (แฮกเกอร์ที่ยึด App Server ได้ไม่สามารถกดอนุมัติแทนคนได้)
+- ทั้ง `PiHardwareGate` (เรียก `drainChannel` ก่อนรอคำขอใหม่) และ `MockHardwareGate` (แยกโหมด `IDLE_TEST` ออกจากคิว `RequestApproval`) ป้องกันไม่ให้การกดเทสปุ่มตอนว่างค้างไปอนุมัติคำขอ Critical ในอนาคต
+
+### 8.4 วิธีทดสอบอย่างรวดเร็วโดยไม่เสียบ Raspberry Pi (Windows)
+1. สร้างใบรับรอง mTLS (ทำครั้งเดียว): `$env:MSYS_NO_PATHCONV="1"; & "C:\Program Files\Git\bin\bash.exe" scripts/gen_certs.sh`
+2. สร้าง Key 2-of-3: `go run ./cmd/kms-server --init-keys`
+3. Terminal 1: `$env:KMS_KEY_HASH="<KMS_KEY_HASH>"; go run ./cmd/kms-server --mock-gpio=true`
+4. Terminal 2: `go run ./cmd/mock-client --web :8080` แล้วเปิด **`http://localhost:8080`**
+5. ดูแถบ **`SSE: LIVE (MOCK-TERMINAL)`** แล้วลองพิมพ์ `a`, `d`, `p` + Enter ใน Terminal 1 — หน้าเว็บจะกะพริบแสดงปุ่มที่กด ไฟ LED ตัวนับ และรายการ Event ขึ้นมาทันที!

@@ -12,6 +12,8 @@ import (
 	"hardware-kms/internal"
 )
 
+var _ internal.HardwareMonitor = (*PiHardwareGate)(nil)
+
 const (
 	pinApprove   = 17 // Physical Pin 11
 	pinDenyPanic = 27 // Physical Pin 13
@@ -24,8 +26,8 @@ const (
 	panicHoldDuration = 5 * time.Second
 )
 
-// PiHardwareGate implements internal.HardwareGate using Linux /dev/gpiochip0
-// via github.com/warthog618/go-gpiocdev.
+// PiHardwareGate implements internal.HardwareGate and internal.HardwareMonitor
+// using Linux /dev/gpiochip0 via github.com/warthog618/go-gpiocdev.
 type PiHardwareGate struct {
 	mu      sync.Mutex
 	chip    *gpiocdev.Chip
@@ -43,6 +45,7 @@ type PiHardwareGate struct {
 	panicMu    sync.Mutex
 	panicTimer *time.Timer
 	onPanic    func()
+	tracker    *hardwareTracker
 	closeOnce  sync.Once
 }
 
@@ -61,6 +64,7 @@ func NewPiHardwareGate(chipName string) (*PiHardwareGate, error) {
 		approveCh: make(chan struct{}, 4),
 		denyCh:    make(chan struct{}, 4),
 		panicCh:   make(chan struct{}, 4),
+		tracker:   newHardwareTracker("pi-gpio"),
 	}
 
 	cleanup := func() {
@@ -88,13 +92,8 @@ func NewPiHardwareGate(chipName string) (*PiHardwareGate, error) {
 		pinApprove,
 		gpiocdev.WithPullUp,
 		gpiocdev.WithDebounce(debouncePeriod),
-		gpiocdev.WithFallingEdge,
-		gpiocdev.WithEventHandler(func(_ gpiocdev.LineEvent) {
-			select {
-			case g.approveCh <- struct{}{}:
-			default:
-			}
-		}),
+		gpiocdev.WithBothEdges,
+		gpiocdev.WithEventHandler(g.handleApproveEdge),
 	)
 	if err != nil {
 		cleanup()
@@ -116,15 +115,42 @@ func NewPiHardwareGate(chipName string) (*PiHardwareGate, error) {
 	return g, nil
 }
 
+func (g *PiHardwareGate) handleApproveEdge(evt gpiocdev.LineEvent) {
+	if evt.Type == gpiocdev.LineEventFallingEdge {
+		g.tracker.setButtonPressed("APPROVE", true)
+		pending, action := g.tracker.isPending()
+		detail := "Physical button pressed (GPIO 17)"
+		if !pending {
+			action = "IDLE_TEST"
+			detail = "Physical button pressed while idle (GPIO 17)"
+		}
+		g.tracker.recordEvent("APPROVE", "GPIO 17 (Pin 11)", action, detail, pending)
+		select {
+		case g.approveCh <- struct{}{}:
+		default:
+		}
+		return
+	}
+	if evt.Type == gpiocdev.LineEventRisingEdge {
+		g.tracker.setButtonPressed("APPROVE", false)
+	}
+}
+
 func (g *PiHardwareGate) handleDenyPanicEdge(evt gpiocdev.LineEvent) {
 	g.panicMu.Lock()
 	defer g.panicMu.Unlock()
 
 	if evt.Type == gpiocdev.LineEventFallingEdge {
+		g.tracker.setButtonPressed("DENY", true)
 		if g.panicTimer != nil {
 			g.panicTimer.Stop()
 		}
 		g.panicTimer = time.AfterFunc(panicHoldDuration, func() {
+			pending, action := g.tracker.isPending()
+			if !pending {
+				action = "IDLE_PANIC"
+			}
+			g.tracker.recordEvent("PANIC", "GPIO 27 (Hold 5s)", action, "Held 5s -> Panic Zeroize triggered", pending)
 			select {
 			case g.panicCh <- struct{}{}:
 			default:
@@ -141,8 +167,16 @@ func (g *PiHardwareGate) handleDenyPanicEdge(evt gpiocdev.LineEvent) {
 
 	// Rising edge: button released before 5s panic threshold -> treat as Deny.
 	if evt.Type == gpiocdev.LineEventRisingEdge {
+		g.tracker.setButtonPressed("DENY", false)
 		if g.panicTimer != nil && g.panicTimer.Stop() {
 			g.panicTimer = nil
+			pending, action := g.tracker.isPending()
+			detail := "Physical button short press (GPIO 27)"
+			if !pending {
+				action = "IDLE_TEST"
+				detail = "Physical button short press while idle (GPIO 27)"
+			}
+			g.tracker.recordEvent("DENY", "GPIO 27 (Pin 13)", action, detail, pending)
 			select {
 			case g.denyCh <- struct{}{}:
 			default:
@@ -167,10 +201,13 @@ func (g *PiHardwareGate) RequestApproval(ctx context.Context, req internal.Appro
 		defer cancel()
 	}
 
-	// Drain stale button events.
+	// Drain stale button events (so idle button tests never auto-approve future requests).
 	drainChannel(g.approveCh)
 	drainChannel(g.denyCh)
 	drainChannel(g.panicCh)
+
+	g.tracker.setPendingApproval(&req, timeout)
+	defer g.tracker.setPendingApproval(nil, 0)
 
 	stopInd := make(chan struct{})
 	indDone := make(chan struct{})
@@ -206,6 +243,7 @@ func (g *PiHardwareGate) RequestApproval(ctx context.Context, req internal.Appro
 	case <-waitCtx.Done():
 		stopAndWait()
 		_ = g.ledR.SetValue(1)
+		g.tracker.recordEvent("TIMEOUT", "TIMER", req.Action, "Physical approval timed out", true)
 		return internal.DecisionTimeout, waitCtx.Err()
 
 	case <-g.approveCh:
@@ -230,6 +268,7 @@ func (g *PiHardwareGate) RequestApproval(ctx context.Context, req internal.Appro
 
 // SetSystemState updates Green (READY) and Red (SEALED) LEDs.
 func (g *PiHardwareGate) SetSystemState(state internal.EngineState) {
+	g.tracker.setSystemState(state)
 	if state == internal.StateReady {
 		_ = g.ledG.SetValue(1)
 		_ = g.ledR.SetValue(0)
@@ -241,12 +280,16 @@ func (g *PiHardwareGate) SetSystemState(state internal.EngineState) {
 
 // TriggerAlert flashes the Red Alert LED briefly.
 func (g *PiHardwareGate) TriggerAlert() {
+	g.tracker.triggerAlert(900 * time.Millisecond)
 	go func() {
 		for i := 0; i < 3; i++ {
 			_ = g.ledR.SetValue(1)
 			time.Sleep(150 * time.Millisecond)
 			_ = g.ledR.SetValue(0)
 			time.Sleep(150 * time.Millisecond)
+		}
+		if !g.tracker.Status().LEDGreen {
+			_ = g.ledR.SetValue(1)
 		}
 	}()
 }
@@ -258,9 +301,28 @@ func (g *PiHardwareGate) OnPanicZeroize(callback func()) {
 	g.onPanic = callback
 }
 
+// Status returns the current read-only snapshot of GPIO LEDs, Buzzer, and physical button events.
+func (g *PiHardwareGate) Status() internal.HardwareStatus {
+	return g.tracker.Status()
+}
+
+// Subscribe returns a channel receiving live HardwareStatus updates on every button/LED change.
+func (g *PiHardwareGate) Subscribe() (<-chan internal.HardwareStatus, func()) {
+	return g.tracker.Subscribe()
+}
+
 // Close releases all GPIO lines and closes the chip.
 func (g *PiHardwareGate) Close() error {
 	g.closeOnce.Do(func() {
+		g.panicMu.Lock()
+		if g.panicTimer != nil {
+			g.panicTimer.Stop()
+			g.panicTimer = nil
+		}
+		g.panicMu.Unlock()
+
+		g.tracker.Close()
+
 		for _, l := range []*gpiocdev.Line{g.approve, g.deny, g.ledY, g.ledG, g.ledR, g.buzzer} {
 			if l != nil {
 				_ = l.Close()

@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -9,8 +11,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"hardware-kms/internal"
 	"hardware-kms/internal/audit"
 	"hardware-kms/internal/crypto"
 	"hardware-kms/internal/gpio"
@@ -104,6 +109,84 @@ func TestAPIEndToEndWithMockGate(t *testing.T) {
 	// Verify audit chain integrity.
 	if _, err := audit.VerifyFile(auditPath, nil); err != nil {
 		t.Fatalf("VerifyFile failed: %v", err)
+	}
+}
+
+func TestHardwareEndpointAndSSEStream(t *testing.T) {
+	pr, pw := io.Pipe()
+	defer pw.Close()
+
+	eng := crypto.NewEngine(nil)
+	gate := gpio.NewMockHardwareGate(pr, io.Discard)
+	gate.SetInteractive(true)
+	defer gate.Close()
+
+	srv := NewServer(eng, gate, nil)
+	ts := httptest.NewServer(srv.Handler())
+	defer func() {
+		srv.Close()
+		ts.Close()
+	}()
+
+	// 1. Snapshot endpoint GET /v1/hardware.
+	resp, err := http.Get(ts.URL + "/v1/hardware")
+	if err != nil {
+		t.Fatalf("GET /v1/hardware: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	}
+	var snap internal.HardwareStatus
+	if err := json.NewDecoder(resp.Body).Decode(&snap); err != nil {
+		t.Fatalf("decode hardware snapshot: %v", err)
+	}
+	resp.Body.Close()
+	if snap.Mode != "mock-terminal" {
+		t.Fatalf("expected mode mock-terminal, got %q", snap.Mode)
+	}
+
+	// 2. Real-time SSE endpoint GET /v1/hardware/stream.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/v1/hardware/stream", nil)
+	sseResp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET /v1/hardware/stream: %v", err)
+	}
+	defer sseResp.Body.Close()
+
+	if ct := sseResp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
+		t.Fatalf("expected text/event-stream, got %q", ct)
+	}
+
+	reader := bufio.NewReader(sseResp.Body)
+	readSSEData := func() internal.HardwareStatus {
+		t.Helper()
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				t.Fatalf("read SSE line: %v", err)
+			}
+			if strings.HasPrefix(line, "data: ") {
+				var st internal.HardwareStatus
+				if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &st); err != nil {
+					t.Fatalf("unmarshal SSE payload: %v", err)
+				}
+				return st
+			}
+		}
+	}
+
+	// Initial SSE frame.
+	_ = readSSEData()
+
+	// Trigger external idle Approve button press and verify real-time SSE update.
+	_, _ = io.WriteString(pw, "a\n")
+	for {
+		st := readSSEData()
+		if st.LastEvent != nil && st.LastEvent.Button == "APPROVE" && st.LastEvent.Action == "IDLE_TEST" && st.ApproveCount == 1 {
+			break
+		}
 	}
 }
 
